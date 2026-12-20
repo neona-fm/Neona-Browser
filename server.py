@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.0"
+VERSION="1.1.1"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -282,7 +282,7 @@ def prepare4(name,args):
         if type(v)!={"string":str,"integer":int,"boolean":bool}[props[k]["type"]] or isinstance(v,str) and len(v)>16000:raise ValueError()
     op=args.get("action")
     if op not in props["action"]["enum"]:raise ValueError()
-    if op not in ("cleanup","create_group","rename_group","close_group","new_tab","acquire","release") and not re.fullmatch("ordinary:[a-f0-9]{32}:[a-f0-9]{32}",args.get("tab_id","")):raise ValueError()
+    if op not in ("cleanup","create_group","rename_group","close_group","new_tab","acquire","release") and not re.fullmatch("ordinary:(?:owner|[a-f0-9]{32}):[a-f0-9]{32}" if name=="browser_page" else "ordinary:[a-f0-9]{32}:[a-f0-9]{32}",args.get("tab_id","")):raise ValueError()
     if op in ("cleanup","rename_group","close_group","new_tab","move_tab","acquire","release") and not re.fullmatch("[a-f0-9]{32}",args.get("group","")):raise ValueError()
     if op in ("create_group","rename_group") and not args.get("label","").strip():raise ValueError()
     if op in ("navigate","new_tab"):
@@ -466,7 +466,7 @@ def normalized_args(name,args):
         required={"browser_tab_find":{"tab_id","query"},"browser_tab_click":{"tab_id","element_id"},"browser_tab_type":{"tab_id","element_id","text"}}[name]
         if set(args)!=required or not all(isinstance(v,str) for v in args.values()):
             raise ValueError("Invalid ordinary tab fields")
-        if not re.fullmatch(r"ordinary:[a-f0-9]{32}:[a-f0-9]{32}",args["tab_id"]):
+        if not re.fullmatch(r"ordinary:(?:owner|[a-f0-9]{32}):[a-f0-9]{32}" if name=="browser_tab_find" else r"ordinary:[a-f0-9]{32}:[a-f0-9]{32}",args["tab_id"]):
             raise ValueError("Invalid owner tab")
         if name=="browser_tab_find" and not (0<len(args["query"])<=200 and args["query"].strip()):
             raise ValueError("Invalid query")
@@ -731,6 +731,8 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get("ok") and name in ("browser_slots","browser_groups"):
                     dot=dict(id="mira",name=data.pop("dot_title","Dot"),tabs=1,tab_id="mira:dot",use="browser_read(tab_id='mira:dot'), browser_tab_find, browser_tab_paste_text then browser_tab_click(send_element_id) only if explicitly asked")
                     data["dedicated_tab"]=dot
+                    if name=="browser_slots":
+                        data["state_hint"]="not_open = профиль ещё не открыт. Вызови browser_slot_read с service и profile, чтобы открыть его и проверить загрузку. opened не подтверждает авторизацию."
                     if name=="browser_groups":
                         data["groups"].append(dot)
                         data["dom"]="browser_page: controls, links, headings, tables, frames, search; browser_action with refs. Use browser_read for Dot."
@@ -741,7 +743,9 @@ class Handler(BaseHTTPRequestHandler):
                     for e in data["inspection"].get("inputs",[]):e.pop("outer",None);e.pop("parents",None)
                     for e in data["inspection"].get("controls",[]):e.pop("className",None)
                 if name=="browser_tabs" and data.get("ok") and not any(t.get("tab_id")=="mira:dot" for t in data.get("tabs",[])):
-                    data["hint"]="browser_page(action=controls,tab_id,query optional) → browser_action(tab_id,ref,action). Use exact ref, verify effect. For long lists use next as offset."
+                    data["hint"]="Для вкладок без группы доступны browser_page, browser_read и browser_tab_find. Для изменений используйте именованную группу." if any(t.get("tab_id","").startswith("ordinary:owner:") for t in data["tabs"]) else "browser_page(action=controls,tab_id,query optional) → browser_action(tab_id,ref,action). Use exact ref, verify effect. For long lists use next as offset."
+                if name=="browser_page" and cmd.get("tab_id","").startswith("ordinary:owner:") and data.get("ok"):
+                    data["hint"]="Вкладка без группы. Используйте browser_page и browser_tab_find для чтения. Для действий нужна именованная группа."
                 recent.append(time.strftime("%H:%M:%S")+" "+str(cmd.get("action",name))+" "+("OK" if data.get("ok") else str(data.get("error","failed"))[:60]))
                 if name=="browser_groups" and data.get("ok"):data["mcp"]={"version":VERSION,"tools":list(TOOLS),"count":len(TOOLS)}
                 # Preserve the already-connected browser_read tool for ChatGPT.
@@ -778,6 +782,8 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get("ok") and name in ("browser_slots","browser_groups"):
                     dot=dict(id="mira",name=data.pop("dot_title","Dot"),tabs=1,tab_id="mira:dot",use="browser_read(tab_id='mira:dot'), browser_tab_find, browser_tab_paste_text then browser_tab_click(send_element_id) only if explicitly asked")
                     data["dedicated_tab"]=dot
+                    if name=="browser_slots":
+                        data["state_hint"]="not_open = профиль ещё не открыт. Вызови browser_slot_read с service и profile, чтобы открыть его и проверить загрузку. opened не подтверждает авторизацию."
                     if name=="browser_groups":
                         data["groups"].append(dot)
                         data["dom"]="browser_page: controls, links, headings, tables, frames, search; browser_action with refs. Use browser_read for Dot."
@@ -788,7 +794,7 @@ class Handler(BaseHTTPRequestHandler):
                     for e in data["inspection"].get("inputs",[]):e.pop("outer",None);e.pop("parents",None)
                     for e in data["inspection"].get("controls",[]):e.pop("className",None)
                 if name=="browser_tabs" and data.get("ok") and not any(t.get("tab_id")=="mira:dot" for t in data.get("tabs",[])):
-                    data["hint"]="browser_page(action=controls,tab_id,query optional) → browser_action(tab_id,ref,action). Use exact ref, verify effect. For long lists use next as offset."
+                    data["hint"]="Для вкладок без группы доступны browser_page, browser_read и browser_tab_find. Для изменений используйте именованную группу." if any(t.get("tab_id","").startswith("ordinary:owner:") for t in data["tabs"]) else "browser_page(action=controls,tab_id,query optional) → browser_action(tab_id,ref,action). Use exact ref, verify effect. For long lists use next as offset."
                 recent.append(time.strftime("%H:%M:%S")+" "+str(name)+" browser_bridge_unavailable")
                 return result({"content":[{"type":"text","text":json.dumps(info)}],
                                "structuredContent":info,"isError":True})

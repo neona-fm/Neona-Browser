@@ -384,7 +384,7 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
             RefreshWorkspacePicker();return result;
         }
         var tab=publicAgentTabs.Values.FirstOrDefault(t=>t.Id==tid);
-        if(tab==null||!tab.Manual||!tab.OwnerPersistent||tab.Workspace==OwnerWorkspace||tab.PopupPending||tab.PopupBlankAllowed||agentWorkspaces[tab.Workspace].Busy)return BridgeError(id,"tab_unavailable");
+        if(tab==null||!tab.Manual||!tab.OwnerPersistent||(tab.Workspace==OwnerWorkspace&&!new[]{"frames","opened","dialog","transfers","viewport","downloads","read","search","controls","links","images","headings","tables","errors","status","wait_text","wait_gone","wait_element","wait_enabled","wait_loaded"}.Contains(op))||tab.PopupPending||tab.PopupBlankAllowed||agentWorkspaces[tab.Workspace].Busy)return BridgeError(id,"tab_unavailable");
         if(op=="dialog"||op=="accept_dialog"||op=="dismiss_dialog"||op=="opened"){
             if(op=="opened"){result["new_tab_id"]=opened5.ContainsKey(tid)&&publicAgentTabs.Values.Any(t=>t.Id==opened5[tid])?opened5[tid]:null;return result;}
             result["present"]=dialogs5.ContainsKey(tid);
