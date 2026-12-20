@@ -1,0 +1,15 @@
+/.sdk/
+/webview.zip
+/build-*/
+/dot-url.txt
+/Voice/settings.json
+/Voice/packages/
+/Voice/vosk-*/
+/VideoLib63/
+__pycache__/
+*.pyc
+.env
+*.log
+*.key
+*.pem
+*.lnk

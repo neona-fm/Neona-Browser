@@ -1,0 +1,6 @@
+@echo off
+  setlocal
+  cd /d "%~dp0"
+  powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $dst=Join-Path $env:LOCALAPPDATA 'Programs\NeonaBrowser'; if ((Get-FileHash .\NeonaBrowser.exe).Hash -ne (Get-Content .\NeonaBrowser.sha256 -Raw).Trim()){throw 'Checksum mismatch'}; [void](New-Item $dst -ItemType Directory -Force); foreach($file in @('NeonaBrowser.exe','NeonaBrowser.sha256','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','WebView2Loader.dll','Voice','server.py','video63.pyw','Start-MCP.cmd','LICENSE','README.md','WebView2-LICENSE.txt','WebView2-NOTICE.txt')){Copy-Item -LiteralPath $file -Destination $dst -Force -Recurse};$w=New-Object -ComObject WScript.Shell;foreach($dir in @('Desktop','Programs')){$s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath($dir)) 'Neona Browser (Public).lnk'));$s.TargetPath=Join-Path $dst 'NeonaBrowser.exe';$s.WorkingDirectory=$dst;$s.IconLocation=$s.TargetPath+',0';$s.Save()};Start-Process (Join-Path $dst 'NeonaBrowser.exe')"
+  if errorlevel 1 pause
+  
