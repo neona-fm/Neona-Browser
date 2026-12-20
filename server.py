@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.1"
+VERSION="1.1.2"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -325,6 +325,55 @@ def audio57(cmd):
         dest.unlink(missing_ok=True)
         return fail4("audio_decode_failed")
 
+# Восстановленные вкладки. Ждём загрузку вне блокировки записи.
+TAB_WRITES = {"browser_tab_click","browser_tab_type","browser_tab_paste_text"}
+TAB_READS = {"browser_tab_find","browser_read"}
+NOT_READY = {"tab_not_ready","tab_not_loaded","tab_not_initialized"}
+
+def loading628(tid):
+    return dict(ok=False, error="tab_loading", state="loading", tab_id=tid,
+                retryable=True, retry_after_ms=1000, action_performed=False,
+                hint="Вкладка ещё загружается. Повторите запрос через секунду без перезагрузки. Перед вводом или нажатием заново найдите элемент.")
+
+def run628(name,cmd,wait_seconds=10):
+    tid=cmd.get("tab_id","")
+    op=cmd.get("action","")
+    ordinary=tid.startswith("ordinary:")
+    write=name in TAB_WRITES
+    page=name=="browser_page" and op in {"controls","read","search","links","tables","images","headings","errors","frames","viewport"}
+    if not ordinary or not (page or write or name in TAB_READS):
+        return once628(name,cmd)
+    end=time.monotonic()+wait_seconds
+    # Для записи сначала только опрашиваем статус. Действие выполняется максимум один раз.
+    probe=write
+    while True:
+        if probe:
+            status=dict(id=uuid.uuid4().hex,op="work4",action="status",tab_id=tid)
+            if "lease" in cmd:status["lease"]=cmd["lease"]
+            state=dispatch4("browser_page",status)
+            if not state.get("ok") and state.get("error") not in NOT_READY:return state
+            if state.get("state")=="failed":
+                return dict(ok=False,error="tab_load_failed",tab_id=tid,state="failed",
+                            last_navigation=state.get("last_navigation"),retryable=False)
+            probe=state.get("state")!="loaded"
+        if not probe:
+            result=once628(name,dict(cmd,id=uuid.uuid4().hex))
+            if write:
+                if result.get("error") in NOT_READY:return loading628(tid)
+                if result.get("error")=="tab_element_not_found":
+                    result["hint"]="Элемент устарел. Повторите browser_tab_find и используйте новый element_id."
+                return result
+            if result.get("error") not in NOT_READY:return result
+            probe=True
+        remaining=end-time.monotonic()
+        if remaining<=0:return loading628(tid)
+        time.sleep(min(.25,remaining))
+
+def once628(name,cmd):
+    if name in ("browser_action","browser_tab_click","browser_tab_paste_text","browser_tab_file_upload","browser_tab_type","browser_open","browser_slot_click","browser_slot_type","browser_slot_paste_text","browser_slot_file_upload"):
+        with LOCK4:return dispatch4(name,cmd)
+    return dispatch4(name,cmd)
+
 def dispatch4(name,c):
     if name=="browser_slot_find" and c.get("query","").startswith("@audio:"):return audio57(c)
     op=c.get("action",c["op"])
@@ -369,18 +418,9 @@ def dispatch4(name,c):
         if op=="release":
             if not token:return fail4("lease_required")
             leases.pop(group,None);return dict(ok=True)
-    if name=="browser_page" and op in ("controls","read","search","links","tables","images","headings","errors"):
-        for i in range(12):
-            d=bridge(dict(c,id=uuid.uuid4().hex))
-            if d.get("error") not in ("tab_not_ready","tab_not_loaded"):break
-            time.sleep(.25)
+    if name=="browser_page" and op=="controls":
+        d=bridge(c)
         if d.get("ok") and op=="controls" and not d.get("items"):d["hint"]="No match. Shorten query, remove offset, inspect frames or wait_loaded."
-        return d
-    if name=="browser_read":
-        for _ in range(28):
-            d=bridge(dict(c,id=uuid.uuid4().hex))
-            if d.get("error")!="tab_not_loaded":return d
-            time.sleep(.2)
         return d
     if op=="feed":
         samples=[];first=None
@@ -725,9 +765,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError,TypeError):
                 return error(-32602,"Invalid arguments")
             try:
-                if name in ("browser_action","browser_tab_click","browser_tab_paste_text","browser_tab_file_upload","browser_tab_type","browser_open","browser_slot_click","browser_slot_type","browser_slot_paste_text","browser_slot_file_upload"):
-                    with LOCK4:data=dispatch4(name,cmd)
-                else:data=dispatch4(name,cmd)
+                data=run628(name,cmd)
                 if data.get("ok") and name in ("browser_slots","browser_groups"):
                     dot=dict(id="mira",name=data.pop("dot_title","Dot"),tabs=1,tab_id="mira:dot",use="browser_read(tab_id='mira:dot'), browser_tab_find, browser_tab_paste_text then browser_tab_click(send_element_id) only if explicitly asked")
                     data["dedicated_tab"]=dot
