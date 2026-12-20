@@ -412,7 +412,7 @@ public sealed partial class NeonaCommunicationHost
           var name625=Text("NEONA",23,Accent,true);
           name625.VerticalAlignment=VerticalAlignment.Center;
           brand625.Children.Add(name625);
-          heading.Children.Add(brand625);
+          heading.Children.Add(brand625);if(working&&!readonlyConnector&&!agentParallelTest&&!ownerAcceptance)new TunnelPanel(window,brand625);
 
         if(!working)
         {
@@ -1150,7 +1150,7 @@ return 'idle'
     void Launch64(){
         int mark=++epoch64;
         phase64="loading";since64=DateTime.UtcNow;Note64("Загружаю локальное распознавание…");
-        var si=new System.Diagnostics.ProcessStartInfo("python.exe","-I -u \""+Path.Combine(miraBase64,"listen67.py")+"\" \""+phrase64+"\" \""+finish67+"\""){
+        var si=new System.Diagnostics.ProcessStartInfo(Bundle(@"runtime\python.exe"),"-I -u \""+Path.Combine(miraBase64,"listen67.py")+"\" \""+phrase64+"\" \""+finish67+"\""){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=miraBase64};
         var p=new System.Diagnostics.Process{StartInfo=si};listener64=p;
         p.OutputDataReceived+=(o,e)=>{var data=e.Data;if(data!=null&&!stopping)window.Dispatcher.BeginInvoke(new Action(async()=>await Command64(mark,data)));};
@@ -4592,7 +4592,7 @@ return 'idle'
             using(var sha=System.Security.Cryptography.SHA256.Create()){
                 if(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(script))).Replace("-","").ToLowerInvariant()!="f68a3c0ebe0ef2e8a42f59926a314a127c330fd7e864c3586cd2e1f9203587e7")throw new IOException("Изменён модуль загрузки видео.");
             }
-            var psi=new System.Diagnostics.ProcessStartInfo("pythonw.exe","-I \""+script+"\" \""+folder+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder};
+            var psi=new System.Diagnostics.ProcessStartInfo(Bundle(@"runtime\pythonw.exe"),"-I \""+script+"\" \""+folder+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder};
             proc=System.Diagnostics.Process.Start(psi);
             var stat=new NeonaButton617{Content="Получаю видео… Нажмите для отмены",Padding=new Thickness(10)};
             box=new Window{Owner=window,Title="Neona · Загрузка видео",Width=400,Height=100,Content=stat,WindowStartupLocation=WindowStartupLocation.CenterOwner};
@@ -5492,6 +5492,7 @@ return await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.re
                 AgentPublicAllowed(AgentPublicUrl)&&AgentPublicAllowed("https://example.com/")&&
                 PublicTabKey("https://example.com/")!=PublicTabKey(AgentPublicUrl)&&!AgentPublicAllowed("https://example.org/wp-admin/")&&
                 !AgentPublicAllowed("https://example.org/?code=secret") ? 0 : 7;
+        if(args.Length==0&&!EnsureWebView())return 8;
         if(args.Length==2&&(args[0]=="--readonly-connector"||args[0]=="--background-ui-test"||args[0]=="--owner-visible-acceptance")){
             Console.SetIn(new StreamReader(Console.OpenStandardInput(),new System.Text.UTF8Encoding(false,true)));
             Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),new System.Text.UTF8Encoding(false,true)){AutoFlush=true});

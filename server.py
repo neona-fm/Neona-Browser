@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.0.0"
+VERSION="1.1.0"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -314,7 +314,7 @@ def audio57(cmd):
     p=Path(item["path"])
     folder=Path.home()/"Downloads"/"NeonaBrowser"/(cmd["service"]+"-"+cmd["profile"])
     if p.resolve().parent!=folder or p.suffix.lower() not in (".mp4",".webm",".m4a",".ogg",".mp3",".wav",".mov") or p.stat().st_size>64*1024*1024:return fail4("unsupported_audio_source")
-    ff=shutil.which("ffmpeg.exe")
+    ff=str(Path(__file__).parent/"VideoLib63"/"ffmpeg.exe")
     if not ff:return fail4("ffmpeg_missing")
     dest=folder/("voice-"+uuid.uuid4().hex+".wav")
     try:
@@ -797,6 +797,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     s=Endpoint(("127.0.0.1",PORT),Handler)
+    import sys,os
+    if len(sys.argv)==2 and re.fullmatch('[0-9a-f]{32}',sys.argv[1]):
+        (Path(os.environ['LOCALAPPDATA'])/'NeonaBrowserControl'/'OpenAI'/sys.argv[1]).touch()
+        threading.Thread(target=lambda:(sys.stdin.buffer.read(),os._exit(0)),daemon=True).start()
     s.serve_forever(poll_interval=0.25)
 
 if __name__=="__main__":

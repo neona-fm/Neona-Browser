@@ -18,7 +18,7 @@ $receipt=Join-Path $build 'result.json'
 $o=[ordered]@{success=$false;exe=$exe;compile_exit=$null;browser_untouched=$true}
 function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 try{
- foreach($p in @($src,$bridge,$extra,$regular)){if(!(Test-Path -LiteralPath $p -PathType Leaf)){throw "Missing source: $p"}}
+ foreach($p in @($src,$bridge,$extra,$regular,(Join-Path $root "Tunnel.cs"))){if(!(Test-Path -LiteralPath $p -PathType Leaf)){throw "Missing source: $p"}}
  if(Test-Path -LiteralPath $build){throw "Existing build directory, refusing overwrite"}
  [void][IO.Directory]::CreateDirectory($build)
  foreach($n in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','WebView2Loader.dll')){Copy-Item -LiteralPath (Join-Path $deps $n) -Destination (Join-Path $build $n)}
@@ -30,7 +30,7 @@ try{
  $refs=@((Join-Path $build 'Microsoft.Web.WebView2.Core.dll'),(Join-Path $build 'Microsoft.Web.WebView2.Wpf.dll'),(Join-Path $fw 'mscorlib.dll'),(Join-Path $fw 'System.dll'),(Join-Path $fw 'System.Windows.Forms.dll'),(Join-Path $fw 'System.Security.dll'),(Join-Path $fw 'System.Core.dll'),(Join-Path $fw 'System.Drawing.dll'),(Join-Path $fw 'System.Xaml.dll'),(Join-Path $fw 'System.Web.Extensions.dll'),(Join-Path $fw 'WPF\PresentationFramework.dll'),(Join-Path $fw 'WPF\PresentationCore.dll'),(Join-Path $fw 'WPF\WindowsBase.dll'))
  $args2=@('/noconfig','/nostdlib+','/target:winexe',('/resource:'+(Join-Path $root 'Brand625.png')+',Brand625.png'),('/win32icon:'+(Join-Path $root 'Neona624.ico')),'/platform:x64',('/out:'+$exe))
  foreach($ref in $refs){if(!(Test-Path -LiteralPath $ref -PathType Leaf)){throw "Missing compiler reference: $ref"};$args2+=('/reference:'+$ref)}
- $args2+=@($src,$bridge,$extra,$regular)
+ $args2+=@($src,$bridge,$extra,$regular,(Join-Path $root "Tunnel.cs"))
  $ErrorActionPreference='Continue'
  $compilerOutput=@(& $csc @args2 2>&1)
  $rc=$LASTEXITCODE
