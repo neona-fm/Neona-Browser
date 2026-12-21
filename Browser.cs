@@ -994,13 +994,18 @@ public sealed partial class NeonaCommunicationHost
         if(h=="max.ru"||h=="web.max.ru"){url="https://web.max.ru"+u.PathAndQuery+u.Fragment;return "max";}
         return "";
     }
-    void Link623(string raw){
+    
+private static bool IgLink629(string from,string target){
+ Uri u,v;
+ return Uri.TryCreate(from,UriKind.Absolute,out u)&&u.Scheme=="https"&&ServiceDomain(u.IdnHost,"chatgpt.com")&&Uri.TryCreate(target,UriKind.Absolute,out v)&&v.IsDefaultPort&&v.Scheme=="https"&&v.UserInfo==""&&ServiceDomain(v.IdnHost,"instagram.com");
+}
+void Link623(string raw,bool ordinary=false){
         Uri u;
-        if(routing623||!OwnerUiAllowed()||miraFrame64.Visibility!=Visibility.Visible||!OwnerUrl(raw,out u)||!u.IsDefaultPort||u.Host=="chatgpt.com")return;
+        if(routing623||!OwnerUiAllowed()||(!ordinary&&miraFrame64.Visibility!=Visibility.Visible)||!OwnerUrl(raw,out u)||!u.IsDefaultPort||u.Host=="chatgpt.com")return;
         routing623=true;
         window.Dispatcher.BeginInvoke(new Action(async ()=>{
             try{
-                if(stopping||!OwnerUiAllowed()||miraFrame64.Visibility!=Visibility.Visible)return;
+                if(stopping||!OwnerUiAllowed()||(!ordinary&&miraFrame64.Visibility!=Visibility.Visible))return;
                 string url,service=Route623(u,out url);
                 if(service==""){ownerAddress.Text=u.AbsoluteUri;await RunUiWork(()=>OwnerAddressAction(true));return;}
                 if(u.Scheme!="https")url="https"+url.Substring(4);
@@ -4325,7 +4330,8 @@ return 'idle'
         if((!agent&&!OwnerLinkSurface(opener)||agent&&!OwnerTabStillPresent(opener))){OwnerDiagnostic("popup_source_not_selected_or_ready");return;}
         Uri uri;bool blank=String.IsNullOrEmpty(e.Uri)||e.Uri=="about:blank";
         if(!blank&&!AllowedLinkUrl(e.Uri,out uri)){OwnerDiagnostic("popup_scheme_denied");return;}
-        if(publicAgentTabs.Values.Count(t=>t.Manual)>=32||!linkOpening.Add(opener.Id)){OwnerDiagnostic("popup_limit_or_busy");return;}
+        if(!blank&&e.IsUserInitiated&&OwnerLinkSurface(opener)&&IgLink629(opener.View.CoreWebView2.Source,e.Uri)){Link623(e.Uri,true);return;}
+if(publicAgentTabs.Values.Count(t=>t.Manual)>=32||!linkOpening.Add(opener.Id)){OwnerDiagnostic("popup_limit_or_busy");return;}
         var deferral=e.GetDeferral();
         string group=opener.Workspace;long epoch=opener.NavigationEpoch;
         PublicAgentTab child=null;
@@ -4900,7 +4906,8 @@ return await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.re
                     if(active.PopupBlankAllowed&&e.Uri=="about:blank"&&DateTime.UtcNow<=active.PopupDeadline){active.State="loading";active.NavigationId=e.NavigationId;return;}
                     Uri next;e.Cancel=active.LinkChild?!AllowedLinkUrl(e.Uri,out next):!OwnerUrl(e.Uri,out next);
                     if(e.Cancel){OwnerDiagnostic("navigation_scheme_denied");return;}
-                    active.Nav619="loading";active.Error619=null;active.Http619=0;active.Evidence619=null;
+                    if(e.IsUserInitiated&&SelectedOrdinaryTab()==active&&IgLink629(core.Source,e.Uri)){e.Cancel=true;Link623(e.Uri,true);return;}
+active.Nav619="loading";active.Error619=null;active.Http619=0;active.Evidence619=null;
                     active.PopupBlankAllowed=false;active.Url=next.AbsoluteUri;active.NavigationId=e.NavigationId;active.Navigations++;active.State="loading";if(SelectedOrdinaryTab()==active)RefreshNavigationButtons();
                     return;
                 }

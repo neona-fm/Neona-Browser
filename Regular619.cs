@@ -75,18 +75,78 @@ public sealed partial class NeonaCommunicationHost
             await Task.Delay(160);
             string prefix="neona-tab-"+Guid.NewGuid().ToString("N").Substring(0,10)+"-";
             string script=@"(()=>{
-              const q=__QUERY__.toLocaleLowerCase(),prefix=__PREFIX__;
+              function buffer631(root){
+ const e=root.querySelector('textarea.inputarea')||root.querySelector('textarea');
+ if(!e||e.disabled||e.closest('[hidden]'))return null;
+ const prev=document.activeElement;
+ function select(){
+ e.focus({preventScroll:true});if(document.activeElement!==e)return null;
+ const key=(type)=>new KeyboardEvent(type,{bubbles:true,cancelable:true,ctrlKey:true,key:'a',code:'KeyA',keyCode:65,which:65});
+ const accepted=!e.dispatchEvent(key('keydown'));e.dispatchEvent(key('keyup'));
+ const dt=new DataTransfer(),ev=new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true});
+ e.dispatchEvent(ev);
+ const val=dt.getData('text/plain');
+ if(!accepted||!ev.defaultPrevented||!dt.types.includes('text/plain'))return null;
+ return val.replace(/\r\n/g,'\n');
+ }
+ const val=select();
+ if(val!==null){
+ const undo=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,ctrlKey:true,key:'u',code:'KeyU',keyCode:85,which:85});
+ if(e.dispatchEvent(undo))e.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'ArrowLeft',code:'ArrowLeft',keyCode:37,which:37}));
+ }
+ if(prev&&prev!==e)prev.focus({preventScroll:true});
+ if(val==null)return null;
+ return {root,mode:'selection',ro:e.readOnly||e.getAttribute('aria-readonly')==='true',m:{getValue:()=>val,getLineCount:()=>val.split('\n').length,getVersionId:()=>val},apply(v){
+ if(select()!==val||document.activeElement!==e)return false;
+ const dt=new DataTransfer();dt.setData('text/plain',v);
+ e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+ return true;
+ }};
+}
+// Monaco: только видимый редактор, без фоновых документов.
+function mon631(d=document){
+ const roots=[...d.querySelectorAll('.monaco-editor')].filter(e=>e.getClientRects().length&&e.offsetWidth&&e.offsetHeight&&getComputedStyle(e).visibility==='visible'&&!e.closest('[hidden],[aria-hidden=true]'));
+ if(roots.length!==1)return null;
+ const root=roots[0],w=d.defaultView;
+ let api=w.monaco?.editor;
+ try{if(!api&&w.require?.defined?.('vs/editor/editor.api'))api=w.require('vs/editor/editor.api').editor}catch{}
+ const ed=api?.getEditors?.().find(e=>e.getDomNode()===root||root.contains(e.getDomNode()));
+ let m=ed?.getModel();
+ if(!m&&api?.getModels){const models=api.getModels().filter(m=>m.isAttachedToEditor?.());if(models.length===1&&d.querySelectorAll('.monaco-editor').length===1)m=models[0]}
+ if(!m)return buffer631(root)||{root,mode:'unavailable'};
+ const ro=!ed||ed.getRawOptions().readOnly===true||ed.getRawOptions().domReadOnly===true||root.querySelector('textarea')?.readOnly===true;
+ return {root,mode:'model',ed,m,ro};
+}
+function set631(o,v){
+ if(!o?.m||o.ro)return {found:false,error:'editor_read_only'};
+ const {ed,m,root}=o;
+ if((!o.apply&&root.__n631m!==m)||root.__n631v!==m.getVersionId())return {found:false,error:'editor_changed_refind'};
+ if(o.apply)return {found:true,matched:v===m.getValue()||o.apply(v),verify631:true,saved:false};if(v!==m.getValue()){
+ ed.pushUndoStop();ed.executeEdits('neona',[{range:m.getFullModelRange(),text:v,forceMoveMarkers:true}]);ed.pushUndoStop();
+ }
+ return {found:true,matched:m.getValue()===v.replace(/\r\n?|\n/g,m.getEOL()),length:m.getValueLength(),saved:false};
+}
+
+const q=__QUERY__.toLocaleLowerCase(),prefix=__PREFIX__;
               const clean=(s,n=180)=>(typeof s==='string'?s:'').replace(/\s+/g,' ').trim().slice(0,n);
               const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect();if(r.width<1||r.height<1)return false;
                 for(let p=e;p&&p!==document;p=p.parentElement){if(p.hasAttribute('hidden')||p.getAttribute('aria-hidden')==='true')return false;
                 const z=getComputedStyle(p);if(z.display==='none'||z.visibility==='hidden')return false;}return true;};
               const isEditable=e=>!!e&&!e.disabled&&!e.readOnly&&
                 (e.isContentEditable||e.matches('input:not([type=password]):not([type=hidden]),textarea,[role=textbox]'));
-              const nodes=[...new Set([document.activeElement,...document.querySelectorAll(
+              const mo=mon631();
+if(mo?.m){
+ const val=mo.m.getValue(),idx=val.toLowerCase().indexOf(q);
+ if(idx>=0||['monaco','@monaco','editor','редактор','textarea','editable'].includes(q)){
+ const root=mo.root;root.__n631m=mo.m;root.__n631v=mo.m.getVersionId();
+ root.setAttribute('data-neona-ordinary-id',prefix+'1');
+ return {count:1,matches:[{tag:'monaco',element_id:prefix+'1',editable:!mo.ro,text:val.slice(Math.max(0,idx-100),Math.max(0,idx-100)+1300),length:val.length,lines:mo.m.getLineCount(),language:mo.m.getLanguageId?.(),offset:idx}],hint:'browser_page read + offset for chunks. browser_tab_paste_text replaces buffer only. Save separately.'};
+ }}
+ const nodes=[...new Set([document.activeElement,...document.querySelectorAll(
                 'button,a,input,textarea,[contenteditable],[role=button],[role=textbox],[aria-label],[placeholder],[title],[data-test-id]')])].slice(0,5000);
               const matches=[];
               for(const e of nodes){
-                if(!visible(e)||e.matches('input[type=password],input[type=hidden],input[type=file],input[autocomplete=one-time-code],[autocomplete=current-password],[autocomplete=new-password]'))continue;
+                if(e.closest('.monaco-editor')||!visible(e)||e.matches('input[type=password],input[type=hidden],input[type=file],input[autocomplete=one-time-code],[autocomplete=current-password],[autocomplete=new-password]'))continue;
                 const d={tag:e.tagName.toLowerCase(),role:clean(e.getAttribute('role'),40),
                     text:clean(e.innerText,150),aria:clean(e.getAttribute('aria-label'),150),
                     placeholder:clean(e.getAttribute('placeholder')||e.getAttribute('aria-placeholder'),130),
@@ -164,6 +224,58 @@ public sealed partial class NeonaCommunicationHost
               const e=[...document.querySelectorAll('[data-neona-ordinary-id]')].find(
                 x=>x.getAttribute('data-neona-ordinary-id')===__ID__);
               const value=__TEXT__;
+function buffer631(root){
+ const e=root.querySelector('textarea.inputarea')||root.querySelector('textarea');
+ if(!e||e.disabled||e.closest('[hidden]'))return null;
+ const prev=document.activeElement;
+ function select(){
+ e.focus({preventScroll:true});if(document.activeElement!==e)return null;
+ const key=(type)=>new KeyboardEvent(type,{bubbles:true,cancelable:true,ctrlKey:true,key:'a',code:'KeyA',keyCode:65,which:65});
+ const accepted=!e.dispatchEvent(key('keydown'));e.dispatchEvent(key('keyup'));
+ const dt=new DataTransfer(),ev=new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true});
+ e.dispatchEvent(ev);
+ const val=dt.getData('text/plain');
+ if(!accepted||!ev.defaultPrevented||!dt.types.includes('text/plain'))return null;
+ return val.replace(/\r\n/g,'\n');
+ }
+ const val=select();
+ if(val!==null){
+ const undo=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,ctrlKey:true,key:'u',code:'KeyU',keyCode:85,which:85});
+ if(e.dispatchEvent(undo))e.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'ArrowLeft',code:'ArrowLeft',keyCode:37,which:37}));
+ }
+ if(prev&&prev!==e)prev.focus({preventScroll:true});
+ if(val==null)return null;
+ return {root,mode:'selection',ro:e.readOnly||e.getAttribute('aria-readonly')==='true',m:{getValue:()=>val,getLineCount:()=>val.split('\n').length,getVersionId:()=>val},apply(v){
+ if(select()!==val||document.activeElement!==e)return false;
+ const dt=new DataTransfer();dt.setData('text/plain',v);
+ e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+ return true;
+ }};
+}
+// Monaco: только видимый редактор, без фоновых документов.
+function mon631(d=document){
+ const roots=[...d.querySelectorAll('.monaco-editor')].filter(e=>e.getClientRects().length&&e.offsetWidth&&e.offsetHeight&&getComputedStyle(e).visibility==='visible'&&!e.closest('[hidden],[aria-hidden=true]'));
+ if(roots.length!==1)return null;
+ const root=roots[0],w=d.defaultView;
+ let api=w.monaco?.editor;
+ try{if(!api&&w.require?.defined?.('vs/editor/editor.api'))api=w.require('vs/editor/editor.api').editor}catch{}
+ const ed=api?.getEditors?.().find(e=>e.getDomNode()===root||root.contains(e.getDomNode()));
+ let m=ed?.getModel();
+ if(!m&&api?.getModels){const models=api.getModels().filter(m=>m.isAttachedToEditor?.());if(models.length===1&&d.querySelectorAll('.monaco-editor').length===1)m=models[0]}
+ if(!m)return buffer631(root)||{root,mode:'unavailable'};
+ const ro=!ed||ed.getRawOptions().readOnly===true||ed.getRawOptions().domReadOnly===true||root.querySelector('textarea')?.readOnly===true;
+ return {root,mode:'model',ed,m,ro};
+}
+function set631(o,v){
+ if(!o?.m||o.ro)return {found:false,error:'editor_read_only'};
+ const {ed,m,root}=o;
+ if((!o.apply&&root.__n631m!==m)||root.__n631v!==m.getVersionId())return {found:false,error:'editor_changed_refind'};
+ if(o.apply)return {found:true,matched:v===m.getValue()||o.apply(v),saved:false};if(v!==m.getValue()){
+ ed.pushUndoStop();ed.executeEdits('neona',[{range:m.getFullModelRange(),text:v,forceMoveMarkers:true}]);ed.pushUndoStop();
+ }
+ return {found:true,matched:m.getValue()===v.replace(/\r\n?|\n/g,m.getEOL()),length:m.getValueLength(),saved:false};
+}
+if(e?.closest('.monaco-editor')){const o=mon631();return o?.root===e?set631(o,value):{found:false,error:'editor_refind'}}
               if(!e||e.disabled||e.readOnly||e.getAttribute('aria-readonly')==='true'||
                   e.matches('input[type=password],input[type=hidden]')||
                   !(e.isContentEditable||e.matches('input,textarea,[role=textbox]')))
@@ -200,7 +312,71 @@ public sealed partial class NeonaCommunicationHost
             if(result==null||!OwnerTabStillPresent(tab)||tab.View.CoreWebView2!=core||
                 core.Source!=original)return BridgeError(id,"tab_changed_during_type");
             bool found=result.ContainsKey("found")&&result["found"] is bool&&(bool)result["found"];
-            bool matched=result.ContainsKey("matched")&&result["matched"] is bool&&(bool)result["matched"];
+            if(result.ContainsKey("verify631")&&true.Equals(result["matched"])){
+ // Monaco завершает обработку вставки после события paste. Проверяем без повторного ввода.
+ result["matched"]=false;
+ string verify=@"(()=>{function buffer631(root){
+ const e=root.querySelector('textarea.inputarea')||root.querySelector('textarea');
+ if(!e||e.disabled||e.closest('[hidden]'))return null;
+ const prev=document.activeElement;
+ function select(){
+ e.focus({preventScroll:true});if(document.activeElement!==e)return null;
+ const key=(type)=>new KeyboardEvent(type,{bubbles:true,cancelable:true,ctrlKey:true,key:'a',code:'KeyA',keyCode:65,which:65});
+ const accepted=!e.dispatchEvent(key('keydown'));e.dispatchEvent(key('keyup'));
+ const dt=new DataTransfer(),ev=new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true});
+ e.dispatchEvent(ev);
+ const val=dt.getData('text/plain');
+ if(!accepted||!ev.defaultPrevented||!dt.types.includes('text/plain'))return null;
+ return val.replace(/\r\n/g,'\n');
+ }
+ const val=select();
+ if(val!==null){
+ const undo=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,ctrlKey:true,key:'u',code:'KeyU',keyCode:85,which:85});
+ if(e.dispatchEvent(undo))e.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'ArrowLeft',code:'ArrowLeft',keyCode:37,which:37}));
+ }
+ if(prev&&prev!==e)prev.focus({preventScroll:true});
+ if(val==null)return null;
+ return {root,mode:'selection',ro:e.readOnly||e.getAttribute('aria-readonly')==='true',m:{getValue:()=>val,getLineCount:()=>val.split('\n').length,getVersionId:()=>val},apply(v){
+ if(select()!==val||document.activeElement!==e)return false;
+ const dt=new DataTransfer();dt.setData('text/plain',v);
+ e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+ return true;
+ }};
+}
+// Monaco: только видимый редактор, без фоновых документов.
+function mon631(d=document){
+ const roots=[...d.querySelectorAll('.monaco-editor')].filter(e=>e.getClientRects().length&&e.offsetWidth&&e.offsetHeight&&getComputedStyle(e).visibility==='visible'&&!e.closest('[hidden],[aria-hidden=true]'));
+ if(roots.length!==1)return null;
+ const root=roots[0],w=d.defaultView;
+ let api=w.monaco?.editor;
+ try{if(!api&&w.require?.defined?.('vs/editor/editor.api'))api=w.require('vs/editor/editor.api').editor}catch{}
+ const ed=api?.getEditors?.().find(e=>e.getDomNode()===root||root.contains(e.getDomNode()));
+ let m=ed?.getModel();
+ if(!m&&api?.getModels){const models=api.getModels().filter(m=>m.isAttachedToEditor?.());if(models.length===1&&d.querySelectorAll('.monaco-editor').length===1)m=models[0]}
+ if(!m)return buffer631(root)||{root,mode:'unavailable'};
+ const ro=!ed||ed.getRawOptions().readOnly===true||ed.getRawOptions().domReadOnly===true||root.querySelector('textarea')?.readOnly===true;
+ return {root,mode:'model',ed,m,ro};
+}
+function set631(o,v){
+ if(!o?.m||o.ro)return {found:false,error:'editor_read_only'};
+ const {ed,m,root}=o;
+ if((!o.apply&&root.__n631m!==m)||root.__n631v!==m.getVersionId())return {found:false,error:'editor_changed_refind'};
+ if(o.apply)return {found:true,matched:v===m.getValue()||o.apply(v),saved:false};if(v!==m.getValue()){
+ ed.pushUndoStop();ed.executeEdits('neona',[{range:m.getFullModelRange(),text:v,forceMoveMarkers:true}]);ed.pushUndoStop();
+ }
+ return {found:true,matched:m.getValue()===v.replace(/\r\n?|\n/g,m.getEOL()),length:m.getValueLength(),saved:false};
+}
+
+ const o=mon631();return !!o?.m&&o.root.getAttribute('data-neona-ordinary-id')===__ID__&&o.m.getValue()===__TEXT__;})()".Replace("__ID__",json.Serialize(elementId)).Replace("__TEXT__",json.Serialize(value.Replace("\r\n","\n")));
+ for(int i=0;i<5;i++){
+ await Task.Delay(180);
+ if(!OwnerTabStillPresent(tab)||core.Source!=original||tab.View.CoreWebView2!=core)return BridgeError(id,"tab_changed_during_type");
+ if(await core.ExecuteScriptAsync(verify)=="true"){result["matched"]=true;break;}
+ }
+ result.Remove("verify631");
+}
+if(result.ContainsKey("error"))return BridgeError(id,Convert.ToString(result["error"]));
+bool matched=result.ContainsKey("matched")&&result["matched"] is bool&&(bool)result["matched"];
             return new Dictionary<string,object>{{"id",id},{"ok",found&&matched},
                 {"error",found?(matched?"":"text_not_applied"):"tab_element_not_editable"},
                 {"tab_id",tabId},{"element_id",elementId},{"result",result}};

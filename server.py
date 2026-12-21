@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.2"
+VERSION="1.1.3"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -191,7 +191,7 @@ TOOLS={
         "annotations":{"readOnlyHint":True,"destructiveHint":False,"openWorldHint":True}},
     "browser_slot_click":{
         "title":"Neona Browser — нажать элемент в слоте",
-        "description":"Click exactly one previously found element in an explicitly addressed communication slot. This can trigger normal website actions, including sending if the selected control is a send button.",
+        "description":"VK post search: after typing use submit_element_id from search field as element_id to press Enter. Instagram: pass a canonical HTTPS post or reel URL as element_id to navigate in the chosen profile. Otherwise click exactly one previously found element in an explicitly addressed communication slot. This can trigger normal website actions, including sending if the selected control is a send button.",
         "inputSchema":{"type":"object","properties":{
             "service":{"type":"string","enum":["telegram","whatsapp","max","vk","instagram"]},
             "profile":{"type":"string","enum":["work","personal"]},
@@ -610,7 +610,7 @@ def normalized_args(name,args):
     if name=="browser_slot_find" and len(args["query"])>200:
         raise ValueError("Invalid query")
     if name in ("browser_slot_click","browser_slot_type"):
-        if not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
+        if not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"@enter:neona-[a-f0-9]{10}-[0-9]+",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
             raise ValueError("Invalid element")
     if name=="browser_slot_type" and len(args["text"])>4000:
         raise ValueError("Invalid text")
@@ -766,6 +766,13 @@ class Handler(BaseHTTPRequestHandler):
                 return error(-32602,"Invalid arguments")
             try:
                 data=run628(name,cmd)
+                if data.get("ok") and cmd.get("service")=="vk" and name in ("browser_slot_read","browser_slot_find","browser_slot_type","browser_slot_paste_text"):
+                    for field in (data.get("matches") or data.get("elements") or []):
+                        if isinstance(field,dict) and field.get("placeholder")=="Поиск по постам" and field.get("type")=="search" and field.get("element_id"):
+                            field["submit_element_id"]="@enter:"+field["element_id"]
+                            field["submit_hint"]="Найти посты: после ввода вызови browser_slot_click с element_id из submit_element_id. Затем browser_slot_read."
+                    if name in ("browser_slot_type","browser_slot_paste_text") and cmd.get("element_id","").startswith("neona-"):
+                        data["post_search_hint"]="Только для поля «Поиск по постам» нажми Enter через browser_slot_click с element_id=@enter:"+cmd["element_id"]
                 if data.get("ok") and name in ("browser_slots","browser_groups"):
                     dot=dict(id="mira",name=data.pop("dot_title","Dot"),tabs=1,tab_id="mira:dot",use="browser_read(tab_id='mira:dot'), browser_tab_find, browser_tab_paste_text then browser_tab_click(send_element_id) only if explicitly asked")
                     data["dedicated_tab"]=dot

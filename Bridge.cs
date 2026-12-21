@@ -22,6 +22,58 @@ public sealed partial class NeonaCommunicationHost {
     // Рабочие группы и безопасные фоновые действия Neona 4
     readonly HashSet<string> temporary4=new HashSet<string>(), groups4=new HashSet<string>();
     const string script4=@"(a=>{
+function buffer631(root){
+ const e=root.querySelector('textarea.inputarea')||root.querySelector('textarea');
+ if(!e||e.disabled||e.closest('[hidden]'))return null;
+ const prev=document.activeElement;
+ function select(){
+ e.focus({preventScroll:true});if(document.activeElement!==e)return null;
+ const key=(type)=>new KeyboardEvent(type,{bubbles:true,cancelable:true,ctrlKey:true,key:'a',code:'KeyA',keyCode:65,which:65});
+ const accepted=!e.dispatchEvent(key('keydown'));e.dispatchEvent(key('keyup'));
+ const dt=new DataTransfer(),ev=new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true});
+ e.dispatchEvent(ev);
+ const val=dt.getData('text/plain');
+ if(!accepted||!ev.defaultPrevented||!dt.types.includes('text/plain'))return null;
+ return val.replace(/\r\n/g,'\n');
+ }
+ const val=select();
+ if(val!==null){
+ const undo=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,ctrlKey:true,key:'u',code:'KeyU',keyCode:85,which:85});
+ if(e.dispatchEvent(undo))e.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'ArrowLeft',code:'ArrowLeft',keyCode:37,which:37}));
+ }
+ if(prev&&prev!==e)prev.focus({preventScroll:true});
+ if(val==null)return null;
+ return {root,mode:'selection',ro:e.readOnly||e.getAttribute('aria-readonly')==='true',m:{getValue:()=>val,getLineCount:()=>val.split('\n').length,getVersionId:()=>val},apply(v){
+ if(select()!==val||document.activeElement!==e)return false;
+ const dt=new DataTransfer();dt.setData('text/plain',v);
+ e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+ return true;
+ }};
+}
+// Monaco: только видимый редактор, без фоновых документов.
+function mon631(d=document){
+ const roots=[...d.querySelectorAll('.monaco-editor')].filter(e=>e.getClientRects().length&&e.offsetWidth&&e.offsetHeight&&getComputedStyle(e).visibility==='visible'&&!e.closest('[hidden],[aria-hidden=true]'));
+ if(roots.length!==1)return null;
+ const root=roots[0],w=d.defaultView;
+ let api=w.monaco?.editor;
+ try{if(!api&&w.require?.defined?.('vs/editor/editor.api'))api=w.require('vs/editor/editor.api').editor}catch{}
+ const ed=api?.getEditors?.().find(e=>e.getDomNode()===root||root.contains(e.getDomNode()));
+ let m=ed?.getModel();
+ if(!m&&api?.getModels){const models=api.getModels().filter(m=>m.isAttachedToEditor?.());if(models.length===1&&d.querySelectorAll('.monaco-editor').length===1)m=models[0]}
+ if(!m)return buffer631(root)||{root,mode:'unavailable'};
+ const ro=!ed||ed.getRawOptions().readOnly===true||ed.getRawOptions().domReadOnly===true||root.querySelector('textarea')?.readOnly===true;
+ return {root,mode:'model',ed,m,ro};
+}
+function set631(o,v){
+ if(!o?.m||o.ro)return {found:false,error:'editor_read_only'};
+ const {ed,m,root}=o;
+ if((!o.apply&&root.__n631m!==m)||root.__n631v!==m.getVersionId())return {found:false,error:'editor_changed_refind'};
+ if(o.apply)return {found:true,matched:v===m.getValue()||o.apply(v),saved:false};if(v!==m.getValue()){
+ ed.pushUndoStop();ed.executeEdits('neona',[{range:m.getFullModelRange(),text:v,forceMoveMarkers:true}]);ed.pushUndoStop();
+ }
+ return {found:true,matched:m.getValue()===v.replace(/\r\n?|\n/g,m.getEOL()),length:m.getValueLength(),saved:false};
+}
+
 
 const action=a.action, q=a.query||'',off=a.offset||0, lim=a.limit||5000;
 
@@ -43,15 +95,15 @@ const fail=error=>({ok:false,error}),ok=x=>({ok:true,...x});
 if(action==='feed'){let v=a.ref&&/^[a-f0-9-]{36}$/.test(a.ref)?roots.map(d=>d.querySelector('[data-neona-v4=""'+a.ref+'""]')).find(Boolean):document.scrollingElement;if(!v)return fail('stale_element');let before=v.scrollTop,height=v.scrollHeight;v.scrollBy(0,a.delta||Math.max(300,v.clientHeight-85));return ok({before,height,y:v.scrollTop,end:v.scrollTop+v.clientHeight>=v.scrollHeight-2})}
 if(['read','search','wait_text','wait_gone'].includes(action)){
 
- let t=roots.map(d=>read(d.body||d)).join('\n'),pos=q?t.toLowerCase().indexOf(q.toLowerCase(),off):off;
+ let mo=q==='@page'?null:mon631();if(q==='@monaco'&&!mo?.m)return fail('monaco_not_ready');let t=mo?.m?mo.m.getValue():roots.map(d=>read(d.body||d)).join('\n');const needle631=['@monaco','@page'].includes(q)?'':q;let pos=needle631?t.toLowerCase().indexOf(needle631.toLowerCase(),off):off;
 
  if(action.startsWith('wait'))return ok({ready:action==='wait_text'?pos>=0:pos<0});
 
  if(pos<0)return fail('not_found');
 
- let start=q?Math.max(0,pos-Math.min(120,lim-1)):pos,end=Math.min(t.length,start+lim);
+ let start=needle631?Math.max(0,pos-Math.min(120,lim-1)):pos,end=Math.min(t.length,start+lim);
 
- return ok({text:t.slice(start,end),offset:start,total:t.length,match:q?pos:null,next:end<t.length?end:null,frames:docs.length-1,unavailable})
+ return ok({editor:mo?.mode,text:t.slice(start,end),offset:start,total:t.length,match:needle631?pos:null,next:end<t.length?end:null,frames:docs.length-1,unavailable})
 
 }
 
@@ -131,6 +183,7 @@ if(!e||!visible(e))return fail('stale_element');
 
 if(sensitive(e)||e.matches(':disabled,[aria-disabled=true]'))return fail('protected_or_disabled');
 
+if(e.closest('.monaco-editor')&&['fill','clear','insert'].includes(action))return fail('use_browser_tab_find_monaco_then_tab_paste_text');
 if(action==='scroll'){if(a.delta)e.scrollBy(0,a.delta);else e.scrollIntoView({block:'center'});return ok({y:e.scrollTop})}
 
 if(action==='download_click'){
@@ -245,7 +298,7 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
                 var x=json.Deserialize<Dictionary<string,object>>(await pending);
                 if(x!=null&&false.Equals(x["ok"])){job.state="failed";return BridgeError(id,AgentString(x,"error"));}
             }
-            return new Dictionary<string,object>{{"ok",true},{"id",id},{"job",job.id},{"state",job.state}};
+            return new Dictionary<string,object>{{"ok",job.state!="failed"},{"id",id},{"job",job.id},{"state",job.state},{"error",job.error}};
         }
         foreach(var j in jobs5.Where(j=>j.state=="waiting"&&j.until<DateTime.UtcNow))j.state="not_started";
         if(op=="cancel_download"){
@@ -266,11 +319,11 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
             var transfer=e.DownloadOperation;
             string name=Path.GetFileName(e.ResultFilePath),ext=Path.GetExtension(name).ToLowerInvariant();
             if(tid.StartsWith("slot:")&&!new[]{".jpg",".jpeg",".png",".webp",".gif",".avif",".pdf",".mp4",".ogg",".mp3",".webm",".m4a",".mov",".wav"}.Contains(ext))throw new IOException();
-            if(ext.Length<2||ext.Any(Char.IsWhiteSpace))throw new InvalidOperationException();
-            if(!" .pdf .txt .csv .doc .docx .xls .xlsx .ppt .pptx .odt .ods .zip .7z .rar .png .jpg .jpeg .webp .gif .avif .mp3 .mp4 .wav .webm .mov .ogg .m4a .mkv .flac .json .xml .rtf .epub .tif .tiff .bmp ".Contains(" "+ext+" "))throw new InvalidOperationException();
-            var dir=Directory.CreateDirectory(tid.StartsWith("slot:")?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads","NeonaBrowser",tid.Substring(5).Replace(":","-")):Folder5(j.group));
+            j.name=name;j.error="blocked_type";if(ext.Length<2||ext.Any(Char.IsWhiteSpace))throw new InvalidOperationException();
+            if(!" .pdf .txt .csv .doc .docx .xls .xlsx .ppt .pptx .odt .ods .zip .7z .rar .png .jpg .jpeg .webp .gif .avif .mp3 .mp4 .wav .webm .mov .ogg .m4a .mkv .flac .json .xml .rtf .epub .tif .tiff .bmp .php ".Contains(" "+ext+" "))throw new InvalidOperationException();
+            j.error="download_folder_unavailable";var dir=Directory.CreateDirectory(tid.StartsWith("slot:")?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads","NeonaBrowser",tid.Substring(5).Replace(":","-")):Folder5(j.group));
             for(var p=dir;p!=null;p=p.Parent)if((p.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException();
-            j.total=Convert.ToInt64(transfer.TotalBytesToReceive);j.name=name;j.path=Path.Combine(dir.FullName,"download-"+j.id+ext);j.state="running";j.transfer=transfer;
+            j.error=null;j.total=Convert.ToInt64(transfer.TotalBytesToReceive);j.name=name;j.path=Path.Combine(dir.FullName,"download-"+j.id+ext);j.state="running";j.transfer=transfer;
             e.ResultFilePath=j.path;e.Cancel=false;
             Action sync=()=>{
                 try{
@@ -287,7 +340,7 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
             };
             transfer.BytesReceivedChanged+=(s,a)=>j.bytes=transfer.BytesReceived;
             transfer.StateChanged+=(s,a)=>sync();
-        }catch{j.error="blocked_type_or_folder";j.state="failed";e.Cancel=true;}
+        }catch{j.error=j.error??"download_start_failed";j.state="failed";e.Cancel=true;}
         return true;
     }
 
@@ -299,6 +352,13 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
     }
     async Task<Dictionary<string,object>> Visual5(PublicAgentTab t,CoreWebView2 c,string id,Dictionary<string,object> a){
         string op=AgentString(a,"action");
+        // Снимок прокрученной области фоновой вкладки. Перед нажатием сверяем геометрию снимка.
+        if(a.ContainsKey("offset")){
+            int top633=Convert.ToInt32(a["offset"]);
+            if(top633<0||top633>100000000)return BridgeError(id,"invalid_offset");
+            await c.ExecuteScriptAsync("window.scrollTo({top:"+top633+",behavior:'instant'})");
+            await Task.Delay(260);
+        }
         string metrics=await c.ExecuteScriptAsync("JSON.stringify([innerWidth,innerHeight,scrollX,scrollY,devicePixelRatio,performance.timeOrigin,location.href])");
         var dims=json.Deserialize<int[]>(await c.ExecuteScriptAsync("[innerWidth,innerHeight]"));
         if(op=="viewport"){
@@ -412,6 +472,8 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
                     try{
                         var status59=await tab.View.CoreWebView2.ExecuteScriptAsync(@"(()=>({ready:document.readyState,online:navigator.onLine,pdf:document.contentType==='application/pdf',broken_images:[...document.images].filter(e=>e.complete&&!e.naturalWidth).length,disabled:document.querySelectorAll('button:disabled,[aria-disabled=true]').length,invalid:document.querySelectorAll('[aria-invalid=true],input:invalid').length,login_form:!!document.querySelector('input[type=password]'),frames:document.querySelectorAll('iframe').length}))()");
                         result["health"]=json.DeserializeObject(status59);
+result["editor"]=json.DeserializeObject(await tab.View.CoreWebView2.ExecuteScriptAsync(@"(()=>{const e=[...document.querySelectorAll('.monaco-editor')].find(x=>x.offsetHeight&&x.offsetWidth&&x.getClientRects().length);return e?{type:'monaco',hint:'browser_page read + offset. browser_tab_find query monaco, then browser_tab_paste_text. Save separately.'}:null})()"));
+if(new Uri(tab.View.CoreWebView2.Source).Host=="webconsole.timeweb.ru")result["console"]=json.DeserializeObject(await tab.View.CoreWebView2.ExecuteScriptAsync(@"(()=>({socket:!!(window.tty?.socket?.connected||window.tty?.socket?.socket?.connected),terminal:!!window.term,server_error:document.body.innerText.includes('неизвестная ошибка'),transport:performance.getEntriesByType('resource').filter(e=>e.name.includes('/socket.io/')).slice(-5).map(e=>e.responseStatus)}))()"));
                     }catch{result["health"]="unavailable";}
                 }
                 result["last_navigation"]=Navigation619(tab);result["state"]=tab.State;result["temporary"]=temporary4.Contains(tid);return result;}
@@ -950,7 +1012,61 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
            core.Source!=original)return BridgeError(id,"page_changed_during_read");
         object title,body,host,sensitive,hints,buttons;
         page.TryGetValue("title",out title);page.TryGetValue("visible_text",out body);
-        page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",out sensitive);
+        var code631=await core.ExecuteScriptAsync(@"(()=>{function buffer631(root){
+ const e=root.querySelector('textarea.inputarea')||root.querySelector('textarea');
+ if(!e||e.disabled||e.closest('[hidden]'))return null;
+ const prev=document.activeElement;
+ function select(){
+ e.focus({preventScroll:true});if(document.activeElement!==e)return null;
+ const key=(type)=>new KeyboardEvent(type,{bubbles:true,cancelable:true,ctrlKey:true,key:'a',code:'KeyA',keyCode:65,which:65});
+ const accepted=!e.dispatchEvent(key('keydown'));e.dispatchEvent(key('keyup'));
+ const dt=new DataTransfer(),ev=new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true});
+ e.dispatchEvent(ev);
+ const val=dt.getData('text/plain');
+ if(!accepted||!ev.defaultPrevented||!dt.types.includes('text/plain'))return null;
+ return val.replace(/\r\n/g,'\n');
+ }
+ const val=select();
+ if(val!==null){
+ const undo=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,ctrlKey:true,key:'u',code:'KeyU',keyCode:85,which:85});
+ if(e.dispatchEvent(undo))e.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'ArrowLeft',code:'ArrowLeft',keyCode:37,which:37}));
+ }
+ if(prev&&prev!==e)prev.focus({preventScroll:true});
+ if(val==null)return null;
+ return {root,mode:'selection',ro:e.readOnly||e.getAttribute('aria-readonly')==='true',m:{getValue:()=>val,getLineCount:()=>val.split('\n').length,getVersionId:()=>val},apply(v){
+ if(select()!==val||document.activeElement!==e)return false;
+ const dt=new DataTransfer();dt.setData('text/plain',v);
+ e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+ return true;
+ }};
+}
+// Monaco: только видимый редактор, без фоновых документов.
+function mon631(d=document){
+ const roots=[...d.querySelectorAll('.monaco-editor')].filter(e=>e.getClientRects().length&&e.offsetWidth&&e.offsetHeight&&getComputedStyle(e).visibility==='visible'&&!e.closest('[hidden],[aria-hidden=true]'));
+ if(roots.length!==1)return null;
+ const root=roots[0],w=d.defaultView;
+ let api=w.monaco?.editor;
+ try{if(!api&&w.require?.defined?.('vs/editor/editor.api'))api=w.require('vs/editor/editor.api').editor}catch{}
+ const ed=api?.getEditors?.().find(e=>e.getDomNode()===root||root.contains(e.getDomNode()));
+ let m=ed?.getModel();
+ if(!m&&api?.getModels){const models=api.getModels().filter(m=>m.isAttachedToEditor?.());if(models.length===1&&d.querySelectorAll('.monaco-editor').length===1)m=models[0]}
+ if(!m)return buffer631(root)||{root,mode:'unavailable'};
+ const ro=!ed||ed.getRawOptions().readOnly===true||ed.getRawOptions().domReadOnly===true||root.querySelector('textarea')?.readOnly===true;
+ return {root,mode:'model',ed,m,ro};
+}
+function set631(o,v){
+ if(!o?.m||o.ro)return {found:false,error:'editor_read_only'};
+ const {ed,m,root}=o;
+ if((!o.apply&&root.__n631m!==m)||root.__n631v!==m.getVersionId())return {found:false,error:'editor_changed_refind'};
+ if(o.apply)return {found:true,matched:v===m.getValue()||o.apply(v),saved:false};if(v!==m.getValue()){
+ ed.pushUndoStop();ed.executeEdits('neona',[{range:m.getFullModelRange(),text:v,forceMoveMarkers:true}]);ed.pushUndoStop();
+ }
+ return {found:true,matched:m.getValue()===v.replace(/\r\n?|\n/g,m.getEOL()),length:m.getValueLength(),saved:false};
+}
+return mon631()?.m?.getValue().slice(0,6001)??null})()");
+if(core.Source!=original||!OwnerTabStillPresent(tab)||tab.Workspace!=group)return BridgeError(id,"page_changed_during_read");
+if(code631!=null&&code631!="null")body=json.Deserialize<string>(code631);
+page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",out sensitive);
         page.TryGetValue("account_ui",out hints);page.TryGetValue("visible_buttons",out buttons);
         return new Dictionary<string,object>{{"id",id},{"ok",true},{"tab_id",tabId},
             {"group",agentWorkspaces.ContainsKey(group)?agentWorkspaces[group].Label:group},
@@ -1435,11 +1551,47 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
         if(String.IsNullOrWhiteSpace(elementId)||elementId.Length>100)return BridgeError(id,"invalid_element");
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
-        bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
+        if(key.StartsWith("instagram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?$")){
+ var target="https://www.instagram.com/"+new Uri(elementId).AbsolutePath.Trim('/')+"/";
+ if(!WorkingUrlAllowed(key,target)||core.Profile.ProfileName!=key.Replace(':','-'))return BridgeError(id,"profile_mismatch");
+ var done=new TaskCompletionSource<bool>();
+ EventHandler<CoreWebView2NavigationCompletedEventArgs> handler=(sender,args)=>{if(core.Source==target)done.TrySetResult(args.IsSuccess);};
+ core.NavigationCompleted+=handler;
+ try{
+ core.Navigate(target);
+ if(await Task.WhenAny(done.Task,Task.Delay(12000))!=done.Task||!done.Task.Result||core.Source!=target)return BridgeError(id,"instagram_navigation_unconfirmed");
+ return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"url",core.Source}};
+ }finally{core.NavigationCompleted-=handler;}
+}
+bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
         using(var surface=new BridgeSlotSurface(frames[key],temporary))
         {
             if(temporary)await Task.Delay(180);
             string eid=json.Serialize(elementId);
+            // Поиск по стене ВК. Enter разрешён только в указанном поле поиска постов.
+            if(key.StartsWith("vk:") && elementId.StartsWith("@enter:")){
+                string js634=@"(()=>{
+ const id=__ID__, all=[...document.querySelectorAll('input[type=search]')].filter(e=>e.getAttribute('data-neona-mcp-id')===id);
+ if(all.length!==1)return 'search_field_missing';
+ const e=all[0];
+ if(e.placeholder!=='Поиск по постам'||e.disabled||e.readOnly||!e.getClientRects().length||getComputedStyle(e).visibility!=='visible')return 'not_vk_post_search';
+ if(!e.value.trim())return 'empty_search';
+ e.focus({preventScroll:true});
+ if(document.activeElement!==e||!e.isConnected)return 'search_focus_failed';
+ const value=e.value;
+ e.select();
+ if(e._valueTracker?.setValue)e._valueTracker.setValue('');
+ e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+ e.setSelectionRange(value.length,value.length);
+ return e.isConnected&&document.activeElement===e&&e.value===value?'ready':'search_changed';
+})()".Replace("__ID__",json.Serialize(elementId.Substring(7)));
+                string state634=json.Deserialize<string>(await core.ExecuteScriptAsync(js634));
+                if(state634!="ready")return BridgeError(id,state634??"search_check_failed");
+                foreach(string event634 in new[]{"keyDown","keyUp"})
+                    await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",json.Serialize(new {type=event634,text=event634=="keyDown"?"\r":"",key="Enter",code="Enter",windowsVirtualKeyCode=13,nativeVirtualKeyCode=13}));
+                await Task.Delay(750);
+                return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"url",core.Source},{"dispatched","Enter"},{"verify","browser_slot_read"}};
+            }
             if(key.StartsWith("vk:")){
                 string check622=@"(()=>{
                   const id=__ID__,e=document.querySelector('[data-neona-mcp-id=""'+id+'""]');
@@ -1456,11 +1608,29 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
                 if(reason622!="")return BridgeError(id,reason622??"post_check_failed");
             }
 
-            string script="(()=>{const id="+eid+";const e=document.querySelector('[data-neona-mcp-id=\"'+id+'\"]');"+
+            if(key.StartsWith("instagram:")){
+ string xy=@"(()=>{const e=[...document.querySelectorAll('[data-neona-mcp-id]')].find(x=>x.getAttribute('data-neona-mcp-id')===__ID__);
+ if(!e||!e.closest('[role=dialog]')||!['Готово','Done'].includes((e.innerText||'').trim())||!e.matches('button,[role=button]'))return null;
+ const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+ return e.contains(document.elementFromPoint(x,y))?[x,y]:[];})()".Replace("__ID__",eid);
+ var pt=json.Deserialize<double[]>(await core.ExecuteScriptAsync(xy));
+ if(pt!=null){
+ if(pt.Length!=2)return BridgeError(id,"button_obstructed");
+ var status=new List<int>();
+ EventHandler<CoreWebView2WebResourceResponseReceivedEventArgs> observe=(o,a)=>{Uri u;if(a.Request.Method=="POST"&&Uri.TryCreate(a.Request.Uri,UriKind.Absolute,out u)&&ServiceDomain(u.Host,"instagram.com")&&(u.AbsolutePath.Contains("edit")||u.AbsolutePath.Contains("graphql")))status.Add(a.Response.StatusCode);};
+ core.WebResourceResponseReceived+=observe;
+ try{
+ foreach(string t in new[]{"mousePressed","mouseReleased"})await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",json.Serialize(new {type=t,x=pt[0],y=pt[1],button="left",buttons=t=="mousePressed"?1:0,clickCount=1}));
+ await Task.Delay(3200);
+ return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"dispatched",true},{"post_status",status},{"hint","Reopen the permalink and compare the published caption."}};
+ }finally{core.WebResourceResponseReceived-=observe;}
+ }
+}
+string script="(()=>{const id="+eid+";const e=document.querySelector('[data-neona-mcp-id=\"'+id+'\"]');"+
                 "if(!e)return {found:false};const r=e.getBoundingClientRect();if(r.width<1||r.height<1)return {found:false};"+
                 "try{if(typeof PointerEvent==='function')e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,buttons:1,pointerType:'mouse',isPrimary:true}));}catch{}"+
                 "try{e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,buttons:1}));e.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0,buttons:0}));}catch{}"+
-                "try{e.click();}catch{}return {found:true,tag:e.tagName.toLowerCase(),text:(e.innerText||'').replace(/\\s+/g,' ').trim().slice(0,120),aria:(e.getAttribute('aria-label')||'').slice(0,120)};})()";
+                "try{const t=e instanceof SVGElement?(e.closest('button,a,[role=button],[role=link],[tabindex]')||e):e;if(t.matches(':disabled,[aria-disabled=true]'))return {found:false};if(typeof t.click==='function')t.click();else t.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,composed:true,view:window}));}catch{return {found:false};}return {found:true,dispatched:true,tag:e.tagName.toLowerCase(),text:(e.innerText||'').replace(/\\s+/g,' ').trim().slice(0,120),aria:(e.getAttribute('aria-label')||'').slice(0,120)};})()";
             Job5 dl=null;
             string probe="(()=>{let e=document.querySelector('[data-neona-mcp-id=\"'+ "+eid+" +'\"]');return !!e&&([e.title,e.getAttribute('aria-label'),e.innerText,e.getAttribute('data-icon')].some(v=>/^(скачать|download)(\\s|$)/i.test((v||'').trim()))||!!e.querySelector('[data-icon*=download]')||e.hasAttribute('download'))})()";
             if(await core.ExecuteScriptAsync(probe)=="true"){
@@ -1487,7 +1657,85 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
         }
     }
 
-    private async Task<Dictionary<string,object>> BridgeSlotType(string id,string key,string elementId,string value)
+    private async Task<Dictionary<string,object>> IgWrite629(CoreWebView2 core,string key,string id,string elementId,string value){
+ string original=core.Source;
+ string script=@"(()=>{
+ const id=__ID__,text=__TEXT__;
+ const overlay='[role=dialog],[aria-modal=true],.popup,.popup-container,.media-editor,.send-file-popup,.chat-input-attached-media';
+                const editable=e=>!!e&&!e.matches('input[type=password],input[type=hidden]')&&
+                    !e.disabled&&!e.readOnly&&e.getAttribute('aria-readonly')!=='true'&&
+                    (e.isContentEditable||e.matches('input,textarea,[role=textbox]'));
+                const shown=e=>{if(!e)return false;const r=e.getBoundingClientRect();if(r.width<1||r.height<1)return false;
+                    for(let p=e;p&&p!==document;p=p.parentElement){
+                        const s=getComputedStyle(p);if(p.hidden||s.display==='none'||s.visibility==='hidden')return false;
+                    }return true;};
+                let e=null,mode='element_id';
+                if(id==='active'||id==='active_editable'){
+                    if(editable(document.activeElement)&&shown(document.activeElement)){
+                        e=document.activeElement;mode='active';
+                    }else{
+                        const candidates=[...new Set([...document.querySelectorAll(overlay)].filter(shown)
+                            .flatMap(p=>[...p.querySelectorAll('input,textarea,[contenteditable],[role=textbox]')]))]
+                            .filter(x=>editable(x)&&shown(x));
+                        if(candidates.length===1){e=candidates[0];mode='unique_modal';}
+                    }
+                }else{e=[...document.querySelectorAll('[data-neona-mcp-id]')]
+                    .find(x=>x.getAttribute('data-neona-mcp-id')===id)||null;}
+                
+ if(!editable(e)||!shown(e))return null;
+ e.focus({preventScroll:true});
+ if(document.activeElement!==e)return null;
+ const plain=e.matches('textarea,input'),read=()=>plain?e.value:e.innerText;
+ const old=read();
+ window.__ig629={e,read};
+ if(old===text)return {same:true};
+ if(plain){e.setSelectionRange(0,old.length);if(e.selectionEnd!==old.length)return null;}
+ else{
+ if(!e.isContentEditable)return null;
+ const sel=getSelection(),r=document.createRange();r.selectNodeContents(e);
+ let i=0,j=0;
+ while(i<old.length&&i<text.length&&old[i]===text[i])i++;
+ while(j<old.length-i&&j<text.length-i&&old[old.length-j-1]===text[text.length-j-1])j++;
+ const cut=old.slice(i,old.length-j),ins=text.slice(i,text.length-j);
+ if(cut&&ins&&!ins.includes('\n')&&!cut.includes('\n')&&old.indexOf(cut)===old.lastIndexOf(cut)&&!/[\uD800-\uDFFF]/.test(cut+ins)){
+ const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);let n;
+ while(n=w.nextNode()){const at=n.data.indexOf(cut);if(at<0)continue;
+ r.setStart(n,at);r.setEnd(n,at+cut.length);window.__ig629.cut=cut;window.__ig629.ins=ins;break;}
+ }
+ sel.removeAllRanges();sel.addRange(r);
+ }
+ return {same:false};
+})()".Replace("__ID__",json.Serialize(elementId)).Replace("__TEXT__",json.Serialize(value));
+ string state=await core.ExecuteScriptAsync(script);
+ if(state=="null"||state==null)return BridgeError(id,"editor_not_ready");
+ try{
+ if(state.Contains("false")){
+ await Task.Delay(150);
+ if(original!=core.Source||await core.ExecuteScriptAsync(@"(()=>{const s=window.__ig629;if(!s||s.e!==document.activeElement)return false;const e=s.e;
+ if(e.matches('input,textarea'))return e.selectionStart===0&&e.selectionEnd===e.value.length;
+ const r=document.createRange();r.selectNodeContents(e);const sel=getSelection();
+ return sel.rangeCount===1&&e.contains(sel.anchorNode)&&e.contains(sel.focusNode)&&sel.getRangeAt(0).toString()===(s.cut||r.toString());})()")!="true")return BridgeError(id,"editor_selection_lost");
+ var fragment=json.Deserialize<string>(await core.ExecuteScriptAsync("window.__ig629.ins||null"));
+ if(fragment!=null){
+ foreach(char ch in fragment){
+ if(await core.ExecuteScriptAsync("window.__ig629.e===document.activeElement")!="true")return BridgeError(id,"focus_lost");
+ await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",json.Serialize(new {type="keyDown",text=ch.ToString(),key=ch.ToString()}));
+ await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",json.Serialize(new {type="keyUp",key=ch.ToString()}));
+ await Task.Delay(45);
+ }
+ }else if(value.Length>0)await core.CallDevToolsProtocolMethodAsync("Input.insertText",json.Serialize(new {text=value}));
+ else{
+ foreach(string t in new[]{"rawKeyDown","keyUp"})await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",json.Serialize(new {type=t,key="Backspace",code="Backspace",windowsVirtualKeyCode=8}));
+ }
+ }
+ for(int i=0;i<2;i++){
+ await Task.Delay(350);
+ if(core.Source!=original||await core.ExecuteScriptAsync("(()=>{const s=window.__ig629;return !!s&&s.e.isConnected&&s.read()==="+json.Serialize(value)+"})()")!="true")return BridgeError(id,"text_not_applied");
+ }
+ return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"matched",true},{"method","chromium_replace"},{"length",value.Length},{"hint","Editor verified only. After saving reopen the post and compare the caption."}};
+ }finally{if(core.Source==original)await core.ExecuteScriptAsync("delete window.__ig629");}
+}
+private async Task<Dictionary<string,object>> BridgeSlotType(string id,string key,string elementId,string value)
     {
         if(value==null||value.Length>4000||elementId==null||elementId.Length>100)
             return BridgeError(id,"invalid_input");
@@ -1499,7 +1747,8 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
         using(var surface=new BridgeSlotSurface(frames[key],temporary))
         {
             if(temporary)await Task.Delay(180);
-            string script=@"(()=>{
+            if(key.StartsWith("instagram:"))return await IgWrite629(core,key,id,elementId,value);
+string script=@"(()=>{
                 const id=__ID__,value=__TEXT__;
                 const overlaySelector='[role=dialog],.modal,[class*=modalContainer],[aria-modal=true],.popup,.popup-container,.media-editor,.send-file-popup,.chat-input-attached-media';
                 const editable=e=>!!e&&!e.matches('input[type=password],input[type=hidden]')&&
@@ -1925,7 +2174,8 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
         using(var surface=new BridgeSlotSurface(frames[key],temporary))
         {
             if(temporary)await Task.Delay(170);
-            // Select the exact already-active editor (or an explicitly found element).
+            if(key.StartsWith("instagram:"))return await IgWrite629(core,key,id,entry.ElementId,value);
+// Select the exact already-active editor (or an explicitly found element).
             // No OS clipboard, keyboard simulation, foreground changes or submit.
             string prepare=@"(()=>{
                 const id=__ELEMENT_ID__,text=__TEXT__,nonce=__NONCE__;
