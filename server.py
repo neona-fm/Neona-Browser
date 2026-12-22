@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.3"
+VERSION="1.1.4"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -182,7 +182,7 @@ TOOLS={
         "annotations":{"readOnlyHint":True,"destructiveHint":False,"openWorldHint":True}},
     "browser_slot_find":{
         "title":"Neona Browser — найти элемент в слоте",
-        "description":"VK: @posts or @posts:text or @posts:wall-123_45 returns post URLs and menu element_ids. @viewport reports dimensions. @zoom:85 sets slot zoom (50-200 percent, reset @zoom:100). @media lists numbered images, audio and videos. @seek:N:seconds pauses and seeks. @file:N saves accessible full source up to 32 MiB, @audio:job returns WAV up to 90 seconds from completed media. Use @stories for visible Instagram story circles on home. Use @attachment for JPEG of dominant visible photo or video frame including Instagram stories, @save for image plus verified permanent path (check capture_source, visible_frame is a crop), @visual.screenshot for full view, @downloads for verified paths and status after clicking Download. Find visible interactive elements in one explicit communication slot by text, aria-label, placeholder, title or role. Returns temporary element_id values for click/type.",
+        "description":"Telegram Web K: @article returns editor, paragraphs, controls and scheduled messages. @article:message:ID reads one message. VK: @posts or @posts:text or @posts:wall-123_45 returns post URLs and menu element_ids. @viewport reports dimensions. @zoom:85 sets slot zoom (50-200 percent, reset @zoom:100). @media lists numbered images, audio and videos. @seek:N:seconds pauses and seeks. @file:N saves accessible full source up to 32 MiB, @audio:job returns WAV up to 90 seconds from completed media. Use @stories for visible Instagram story circles on home. Use @attachment for JPEG of dominant visible photo or video frame including Instagram stories, @save for image plus verified permanent path (check capture_source, visible_frame is a crop), @visual.screenshot for full view, @downloads for verified paths and status after clicking Download. Find visible interactive elements in one explicit communication slot by text, aria-label, placeholder, title or role. Returns temporary element_id values for click/type.",
         "inputSchema":{"type":"object","properties":{
             "service":{"type":"string","enum":["telegram","whatsapp","max","vk","instagram"]},
             "profile":{"type":"string","enum":["work","personal"]},
@@ -191,7 +191,7 @@ TOOLS={
         "annotations":{"readOnlyHint":True,"destructiveHint":False,"openWorldHint":True}},
     "browser_slot_click":{
         "title":"Neona Browser — нажать элемент в слоте",
-        "description":"VK post search: after typing use submit_element_id from search field as element_id to press Enter. Instagram: pass a canonical HTTPS post or reel URL as element_id to navigate in the chosen profile. Otherwise click exactly one previously found element in an explicitly addressed communication slot. This can trigger normal website actions, including sending if the selected control is a send button.",
+        "description":"Telegram slot: @article:new, @article:caret:3 then one image upload, @article:calendar, verify date and use fresh confirm ID, @article:queue. VK post search: after typing use submit_element_id from search field as element_id to press Enter. Instagram: pass a canonical HTTPS post or reel URL as element_id to navigate in the chosen profile. Otherwise click exactly one previously found element in an explicitly addressed communication slot. This can trigger normal website actions, including sending if the selected control is a send button.",
         "inputSchema":{"type":"object","properties":{
             "service":{"type":"string","enum":["telegram","whatsapp","max","vk","instagram"]},
             "profile":{"type":"string","enum":["work","personal"]},
@@ -269,7 +269,7 @@ def prepare4(name,args):
         args=args.copy();token=args.pop("lease",None)
         dot=args.get("tab_id")=="mira:dot"
         if dot:
-            if name not in ("browser_read","browser_tab_find","browser_tab_click","browser_tab_paste_text","browser_tab_type"):raise ValueError()
+            if name not in ("browser_read","browser_tab_find","browser_tab_click","browser_tab_paste_text","browser_tab_type","browser_tab_screenshot"):raise ValueError()
             args["tab_id"]="ordinary:"+"0"*32+":"+"0"*32
         x=normalized_args(name,args)
         if dot:x["tab_id"]="mira:dot"
@@ -610,7 +610,7 @@ def normalized_args(name,args):
     if name=="browser_slot_find" and len(args["query"])>200:
         raise ValueError("Invalid query")
     if name in ("browser_slot_click","browser_slot_type"):
-        if not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"@enter:neona-[a-f0-9]{10}-[0-9]+",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
+        if not (name=="browser_slot_click" and args["service"]=="telegram" and re.fullmatch(r"@article:(?:(?:context|delete):[0-9]{1,22}|attach|new|schedule|calendar|queue|caret:[0-9]{1,4}(?::[0-9]{1,6})?|pick:[0-9a-f]{12}|confirm:[0-9a-f]{12})",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"@enter:neona-[a-f0-9]{10}-[0-9]+",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
             raise ValueError("Invalid element")
     if name=="browser_slot_type" and len(args["text"])>4000:
         raise ValueError("Invalid text")

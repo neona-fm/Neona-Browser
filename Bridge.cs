@@ -1,4 +1,4 @@
-﻿// Neona Browser real owner-launched MCP bridge (local same-user named pipe).
+// Neona Browser real owner-launched MCP bridge (local same-user named pipe).
 // Only this WebView2 process owns tabs and WebView2 APIs. No OS input/focus.
 using System;
 using System.IO;
@@ -800,9 +800,23 @@ if(new Uri(tab.View.CoreWebView2.Source).Host=="webconsole.timeweb.ru")result["c
     }
     // Отдельная вкладка Dot. Только чтение, подготовка текста и подтверждение своего черновика.
     async Task<Dictionary<string,object>> Dot68(string id,string op,Dictionary<string,object> cmd){
-        if(!new[]{"read_tab","tab_find","tab_type","tab_paste_text","tab_click"}.Contains(op))return BridgeError(id,"mira_unsupported");
-        if(mira64==null||mira64.CoreWebView2==null||mira64.CoreWebView2.Source!=miraUrl64)return BridgeError(id,"mira_not_ready");
-        await Name620();var arg=new {op,url=miraUrl64,dotTitle=DotTitle620,busy=phase64!="wait"&&phase64!="off",eid=AgentString(cmd,"element_id")??"",text=AgentString(cmd,"text")??"",query=AgentString(cmd,"query")??""};
+        var ds=DotState36();
+          if(ds!="opened"){var err=BridgeError(id,ds);err["hint"]="dot-url.txt beside EXE: https://chatgpt.com/dots/<id> · restart after change · sign into the dedicated Dot tab";return err;}
+          if(op=="tab_screenshot"){
+            var c=mira64.CoreWebView2;var before=c.Source;
+            string check=@"document.readyState!=='loading' && !document.querySelector('input[type=password],input[autocomplete=one-time-code],iframe[src*=auth]') && !!document.querySelector('main,[contenteditable=true],#prompt-textarea')";
+            if(await c.ExecuteScriptAsync(check)!="true")return BridgeError(id,"dot_capture_not_ready_or_sensitive");
+            var shot=await c.CallDevToolsProtocolMethodAsync("Page.captureScreenshot","{\"format\":\"jpeg\",\"quality\":76,\"captureBeyondViewport\":false}");
+            if(ds!=DotState36()||before!=c.Source||await c.ExecuteScriptAsync(check)!="true")return BridgeError(id,"dot_changed_during_capture");
+            var data=Convert.FromBase64String((string)json.Deserialize<Dictionary<string,object>>(shot)["data"]);
+            if(data.Length<500||data.Length>6291456||data[0]!=255||data[1]!=216)return BridgeError(id,"dot_capture_invalid");
+            var dir=Path.Combine(Path.GetTempPath(),"neona-browser-mcp-visual");Directory.CreateDirectory(dir);
+            var file=Path.Combine(dir,"NeonaVisual-"+Guid.NewGuid().ToString("N")+".jpg");File.WriteAllBytes(file,data);
+            return new Dictionary<string,object>{{"ok",true},{"id",id},{"tab_id","mira:dot"},{"mime_type","image/jpeg"},{"image_path",file},{"image_bytes",data.Length}};
+          }
+          if(!new[]{"read_tab","tab_find","tab_type","tab_paste_text","tab_click"}.Contains(op))return BridgeError(id,"mira_unsupported");
+        
+        await Name620();if(DotState36()!="opened")return BridgeError(id,"dot_url_mismatch");var arg=new {op,url=mira64.CoreWebView2.Source,dotTitle=DotTitle620,busy=phase64!="wait"&&phase64!="off",eid=AgentString(cmd,"element_id")??"",text=AgentString(cmd,"text")??"",query=AgentString(cmd,"query")??""};
         var raw=await mira64.CoreWebView2.ExecuteScriptAsync(@"(a=>{
 const fail=error=>({ok:false,error});
 if(location.href!==a.url)return fail('mira_wrong_page');
@@ -1419,6 +1433,189 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         }
     }
 
+    // Telegram Article · только адресованный WebView и события редактора
+    const string ArticleJs36=@"(a=>{
+ const visible=e=>!!e&&e.getClientRects().length&&e.getBoundingClientRect().width>1&&e.getBoundingClientRect().height>1&&getComputedStyle(e).visibility==='visible'&&!e.closest('[hidden],[aria-hidden=true]');
+ const all=(q,r=document)=>[...r.querySelectorAll(q)].filter(visible);
+ const label=e=>(e.getAttribute('aria-label')||e.title||e.innerText||e.textContent||'').trim().replace(/\s+/g,' ').slice(0,125);
+ const modal=all('.popup-schedule,.popup-date,.popup-schedule-message,[role=dialog],.modal-dialog,.popup,.Modal,.modal-container,.popup-container').at(-1);
+ const menu=all('.btn-menu .btn-menu-item,[role=menuitem],.btn-menu-item,.MenuItem,.menu-item,[role=menu] button,.bubble.menu-item');
+ const dialogs=modal?all('.calendar-day,.btn-icon,.popup-button,.btn-primary,.calendar-row span,.input-field-input,[contenteditable=true],.btn-primary,.btn-confirm,.btn-circle,.calendar-day,.calendar-month button,button,[role=button],input,[role=gridcell],time,[data-date],.day,.calendar-day,.time-picker-item',modal):[];
+ const editors=all('.ProseMirror[contenteditable=true],#editable-message-text[contenteditable=true],.tiptap[contenteditable=true]');
+ const isArticle=e=>e.matches('.ProseMirror.chat-input-editor-expanded')||!!e.closest('[data-type=article],.article-editor,.ArticleEditor')||!!e.querySelector('[data-placeholder*=""article"" i],[data-placeholder*=""стать"" i]');
+ const ed=editors.filter(isArticle).at(-1);
+ const figure=e=>e.matches('figure,[data-type=image],[data-type=media]')||!!e.querySelector('figure,[data-type=image],img:not(.emoji):not([data-emoji])');
+ const blocks=ed?[...ed.children]:[],ps=blocks.filter(e=>e.matches('p,div')&&!figure(e));
+ const id=e=>{let i=e.getAttribute('data-neona-mcp-id');if(!/^neona-[a-f0-9]{10}-\d+$/.test(i)){i='neona-'+crypto.randomUUID().replaceAll('-','').slice(0,10)+'-1';e.setAttribute('data-neona-mcp-id',i)}return i};
+ const uploading=e=>!!e&&[...e.querySelectorAll('[aria-busy=true],.uploading,.preloader-container:not(.is-hidden),.progress-ring,[role=progressbar],.progress-line,.preloader-circular,[class*=""uploadProgress""]')].some(x=>visible(x)&&x.getAttribute('aria-valuenow')!=='100'&&!x.closest('.is-complete,.is-downloaded,.is-uploaded'));
+ const snap=()=>blocks.map(e=>({tag:figure(e)?'figure':ps.includes(e)?'p':e.localName,text:figure(e)?'':e.textContent,ready:figure(e)?!uploading(e)&&!!e.querySelector('img')&&[...e.querySelectorAll('img')].every(i=>i.complete&&i.naturalWidth>0)&&!e.querySelector('[aria-busy=true],progress:not([value=""100""])'):undefined}));
+ const digest=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return (h>>>0).toString(16)};
+ const channel=location.href+'|'+(all('.chat-info .title,.chat-info .peer-title,.ChatInfo .title,.chat-title').at(-1)?.innerText||'');
+ const signature=channel+'|'+(modal?.innerText||'').slice(-650)+'|'+dialogs.map(e=>e.value||'').join(',')+'|'+JSON.stringify(snap());
+ const token=e=>digest(signature+id(e)).padStart(8,'0')+digest(label(e)).padStart(8,'0').slice(0,4);
+ const clean=e=>label(e).replace(/[\uE000-\uF8FF]/g,'').trim();
+ const confirm=e=>/^(отправить сообщение \d|отправить сообщение завтра|запланировать отправку|отправить в |отправить, |schedule message|отправить позже|запланировать|send on |отправить \d|schedule for |отправить сегодня|отправить завтра)/i.test(clean(e));
+ const keys=dialogs.filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');
+ const fail=error=>({ok:false,error,step:a.op,observed:{channel,menu:menu.map(clean),editors:editors.length,dialog:modal?.innerText?.slice(-170),blocks:blocks.length}});
+ const hit=(e,right=false)=>{if(!e||!visible(e)||e.disabled)return fail('target_not_visible');e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect(),x=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2,y=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2;if(!e.contains(document.elementFromPoint(x,y)))return fail('target_obstructed');return {ok:true,x,y,right,target:clean(e)}};
+ const find=(qs,re)=>all(qs).find(e=>re.test(clean(e)));
+ if(/^(message|context|delete):/.test(a.op)){
+   const [,mid,offset]=a.op.split(':'),from=Number(offset||0);
+   const scheduled=all('.scheduled-messages,.chat.scheduled,.chat[data-type=scheduled],.chat.scheduled-messages').length>0||/отложенные сообщения|отложенная отправка|scheduled messages/i.test(all('.chat-info,.topbar,.chat-utils,.chat-title,.sidebar-header').map(e=>e.innerText).join(' '));
+   const e=all('[data-message-id],.Message,.bubble[data-mid]').filter(x=>(x.dataset.mid||x.dataset.messageId)===mid).at(-1);
+   if(!e)return fail('message_not_in_view');
+   const body=e.querySelector('.article-content,.message,.text-content')||e;
+   if(!scheduled&&a.op.startsWith('delete:'))return fail('scheduled_view_required');
+   if(a.op.startsWith('delete:')){if(!window.__neonaCtx||window.__neonaCtx!==e)return fail('context_changed');return hit(menu.find(x=>/^(удалить|delete|delete message|удалить сообщение)$/i.test(clean(x))))}
+   if(a.op.startsWith('context:')){
+     if(!scheduled)return fail('scheduled_view_required');
+     body.scrollIntoView({block:'center'});
+     let r=body.getBoundingClientRect();
+     for(let v of [.52,.35,.64,.22,.71])for(let u of [.25,.5,.75]){
+       const x=r.left+u*r.width,y=Math.max(0,r.top)+v*(Math.min(innerHeight,r.bottom)-Math.max(0,r.top)),at=document.elementFromPoint(x,y);
+       if(at&&body.contains(at)&&!at.closest('img,figure,button,a,video')){window.__neonaCtx=e;return {ok:true,x,y,right:true,target:mid}}
+     }return fail('no_visible_message_text')
+   }
+   const thumb=x=>{try{let c=document.createElement('canvas');c.width=c.height=8;let t=c.getContext('2d');t.drawImage(x,0,0,8,8);return [...t.getImageData(0,0,8,8).data].filter((v,i)=>i%4!==3)}catch{return null}};
+   const parts=[...body.querySelectorAll('p,figure,div,br,img')].filter(x=>x.matches('figure')||x.matches('img')&&!x.closest('figure')||x.matches('p,div')&&x.textContent&&!x.querySelector('div,p,figure,img')).map(x=>x.matches('figure,img')?{tag:'figure',sample:thumb(x.querySelector('img')||x),width:(x.querySelector('img')||x).naturalWidth,height:(x.querySelector('img')||x).naturalHeight}:{tag:'p',text:x.textContent.slice(0,480)});
+   return {ok:true,scheduled,channel,mid,stamp:[...e.querySelectorAll('time,[title],[datetime]')].map(t=>t.dateTime||t.title).filter(Boolean).slice(-8),text:body.innerText.slice(from,from+6000),length:body.innerText.length,structure:parts.slice(0,18).map(x=>x.tag==='p'?{tag:x.tag,start:x.text.slice(0,22),length:x.text.length}:x)};
+ }
+ if(a.op==='state'||a.op.startsWith('page:')){
+  const messages=all('[data-message-id],.Message,.bubble[data-mid]').slice(-8);
+  return {ok:true,channel,scheduled:all('.scheduled-messages,.chat.scheduled,.chat[data-type=scheduled],.chat.scheduled-messages').length>0||/отложенные сообщения|отложенная отправка|scheduled messages/i.test(all('.chat-info,.topbar,.chat-utils').map(e=>e.innerText).join(' ')),toolbar:all('.chat-input button,.btn-send,.btn-scheduled,.chat-input [role=button],.input-message-container button').slice(-14).map(e=>[clean(e),e.className.toString().slice(0,90)]),editors:editors.map(e=>[e.className,e.parentElement.className,e.parentElement.parentElement.className,e.querySelector('p')?.getAttribute('data-placeholder'),e.getAttribute('data-placeholder')]),editor:ed?(ed.setAttribute('data-neona-article','yes'),id(ed)):null,total:blocks.length,blocks:modal?[]:snap().slice(+a.op.split(':')[1]||0,(+a.op.split(':')[1]||0)+18).map(x=>({...x,length:x.text.length,text:x.text.slice(0,480)})),busy:uploading(ed),menu:menu.map(clean),dialog:modal?.innerText?.slice(-350),controls:keys.slice(0,90).map(e=>({text:clean(e),value:e.value,date:e.getAttribute('data-date'),selected:e.getAttribute('aria-selected')||e.classList.contains('selected'),element_id:e.matches('input,[contenteditable=true]')?id(e):'@article:'+(confirm(e)?'confirm:':'pick:')+token(e)})),messages:modal?[]:messages.map(e=>({id:e.dataset.mid||e.dataset.messageId,text:e.innerText.slice(0,90),stamp:e.querySelector('time,[title*="":""]')?.title})),buttons:all('button,[role=button],attach-menu-button').map(clean).filter(x=>/attach|article|влож|стать|schedule|отлож|send|отправ|прикреп/i.test(x)).slice(-20)};
+ }
+ if(a.op==='attach'){let q='#attach-menu-button,attach-menu-button,[aria-label=""Attach""],[aria-label=""Add attachment""],[aria-label=""Прикрепить""]';return hit((ed&&all(q,ed.closest('[role=dialog],.popup,.Modal')||document).at(-1))||all(q).at(-1))}
+ if(a.op==='new'){if(editors.some(e=>e.textContent.trim())&&!ed)return fail('preserve_existing_draft');if(ed)return fail('draft_already_open');let r=hit(menu.find(e=>/^(article|статья|статью|создать статью)$/i.test(clean(e))));if(r.ok)window.__neonaArticleSubmitted=null;return r}
+ if(a.op==='media')return hit(menu.find(e=>/^(photo or video|фото или видео|фото и видео|photo or video file|photos and videos)$/i.test(clean(e))));
+ if(a.op==='calendar')return hit(menu.find(e=>/^(schedule message|отправить позже|запланировать сообщение)$/i.test(clean(e))));
+ if(a.op==='queue')return hit(find('button,[role=button],.btn-scheduled',/open scheduled messages|scheduled messages|отложенные сообщения|отложенная отправка|открыть отложенные/i)||all('.btn-scheduled,.btn-schedule,.btn-scheduled-messages').at(-1));
+ if(a.op.startsWith('pick:')||a.op.startsWith('confirm:')){
+  let e=keys.find(e=>token(e)===a.op.split(':')[1]);
+  if(e&&!confirm(e)&&!/^([0-9]{1,4}|следующий месяц|предыдущий месяц|next month|previous month)$/i.test(clean(e)))return fail('unexpected_calendar_action');if(!e||!modal||!/(отправить сегодня|отправить завтра|отправить сообщение|schedul|заплан|отлож|отправить позже|send on|отправить \d)/i.test(modal.innerText))return fail('calendar_changed_refind');
+  if(confirm(e)!==a.op.startsWith('confirm:')||/^(send|отправить)( now| сейчас)?$/i.test(clean(e)))return fail('unexpected_submit');
+  if(confirm(e)){if(uploading(ed))return fail('upload_still_running');if(!/\d{1,2}:\d{2}/.test(clean(e))||!ed)return fail('scheduled_time_not_explicit');if(window.__neonaArticleSubmitted===ed)return fail('already_submitted_check_queue');let h=hit(e);if(h.ok)window.__neonaArticleSubmitted=ed;return h}
+  return hit(e);
+ }
+ if(!ed)return fail('article_editor_missing');
+ if(a.op==='schedule'){if(uploading(ed)||Date.now()-(window.__neonaLastInline||0)<3500)return fail('upload_settling_wait');
+  if(!ps.length||!ed.textContent.trim()||snap().some(b=>b.ready===false)||ed.querySelector('[aria-busy=true],.uploading'))return fail('article_not_ready');
+  return hit(all('.btn-send.is-send,.btn-send.send,.btn-send:not(.is-voice):not(.is-record)').at(-1)||all('button,[role=button],.btn-send',ed.closest('[role=dialog],.popup,.Modal')||document).find(e=>/^(send message|отправить сообщение)(\s*\(ctrl\+enter\))?$/i.test(clean(e))),true)
+ }
+ if(a.op==='paste'){
+  if(id(ed)!==a.eid||ed.textContent.trim()||ed.querySelector('figure'))return fail('nonempty_or_changed_editor');
+  ed.focus();let dt=new DataTransfer();dt.setData('text/plain',a.value);
+  ed.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));
+  return {ok:true};
+ }
+ if(a.op.startsWith('caret:')){
+  let [,n,o]=a.op.split(':'),p=ps[+n-1];if(!p)return fail('paragraph_missing');
+  let i=o===undefined?p.textContent.length:+o;if(i>p.textContent.length)return fail('offset_out_of_range');
+  let w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),t=w.nextNode(),r=document.createRange();while(t&&i>t.length){i-=t.length;t=w.nextNode()}
+  ed.focus();r.setStart(t||p,i);r.collapse(true);let sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+  window.__neonaArticle36={channel,ed,r:r.cloneRange(),n:+n,idx:blocks.indexOf(p),signature:JSON.stringify(snap()),end:o===undefined||+o===p.textContent.length};return {ok:ed.contains(sel.anchorNode),paragraph:+n,index:blocks.indexOf(p),offset:o===undefined?p.textContent.length:+o};
+ }
+ if(a.op==='restore'){
+  const m=window.__neonaArticle36;if(!m||m.channel!==channel||ed!==m.ed||!ed.contains(m.r.startContainer)||JSON.stringify(snap())!==m.signature)return fail('caret_stale_reselect');
+  if(!menu.length)ed.focus();const s=getSelection();s.removeAllRanges();s.addRange(m.r.cloneRange());return {ok:true,index:m.idx};
+ }
+ if(a.op==='verify'){
+  const m=window.__neonaArticle36;if(!m||m.channel!==channel)return fail('slot_changed');
+  const z=snap(),v=z.splice(m.idx+1,1)[0];if(!v||v.tag!=='figure'||!v.ready||ed.querySelector('[aria-busy=true],.uploading'))return fail('figure_pending_or_misplaced');
+  if(m.end&&JSON.stringify(z)!==m.signature)return fail('surrounding_text_changed');
+  window.__neonaLastInline=Date.now();window.__neonaArticle36=null;return {ok:true,verified:true,paragraph:m.n,figure_index:m.idx+1};
+ }
+ return fail('unknown_article_action')
+})";
+    async Task<Dictionary<string,object>> Article36(string id,string key,CoreWebView2 core,string op,string value=null,string eid=null){
+      string url=core.Source,step=op;
+      if(!key.StartsWith("telegram:")||core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,url))return BridgeError(id,"article_profile_mismatch");
+      Func<string,Task<Dictionary<string,object>>> run=async action=>{
+        step=action;
+        if(core.Source!=url)throw new InvalidOperationException("slot_changed");
+        var raw=await core.ExecuteScriptAsync(ArticleJs36+"("+json.Serialize(new{op=action,value,eid})+")");
+        var r=json.Deserialize<Dictionary<string,object>>(raw);
+        if(r==null)throw new InvalidOperationException("script_no_result");
+        r["id"]=id;r["slot_id"]=key;return r;
+      };
+      Func<Dictionary<string,object>,bool> good=r=>r.ContainsKey("ok")&&true.Equals(r["ok"]);
+      Func<string,Task<Dictionary<string,object>>> click=async action=>{
+        var r=await run(action);if(!good(r))return r;
+        var right=true.Equals(r["right"]);
+        foreach(var type in new[]{"mouseMoved","mousePressed","mouseReleased"}){
+          if(core.Source!=url)throw new InvalidOperationException("slot_changed");
+          await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",json.Serialize(new{type,x=r["x"],y=r["y"],button=type=="mouseMoved"?"none":right?"right":"left",buttons=type=="mousePressed"?(right?2:1):0,clickCount=type=="mouseMoved"?0:1}));
+        }
+        await Task.Delay(action=="attach"?130:420);return r;
+      };
+      bool temp=selected!=key||frames[key].Visibility!=Visibility.Visible;
+      using(var surface=new BridgeSlotSurface(frames[key],temp)){
+       try{
+        if(temp)await Task.Delay(220);
+        if(op.StartsWith("page:")||op.StartsWith("message:")||op=="state"||op.StartsWith("caret:"))return await run(op);
+        if(op=="paste"){
+          var r=await run("paste");if(!good(r))return r;await Task.Delay(300);
+          var check=await core.ExecuteScriptAsync(@"(()=>{let e=document.querySelector('[data-neona-mcp-id=""'+ "+json.Serialize(eid)+@" +'""]');return e&&Array.from(e.children).map(x=>x.textContent).join('\n')})()");
+          var expected=value.Replace("\r\n","\n");var observed=json.Deserialize<string>(check);
+          bool match=observed==expected||observed==expected+"\n";
+          return match?new Dictionary<string,object>{{"ok",true},{"id",id},{"matched",true},{"length",value.Length}}:BridgeError(id,"article_paste_mismatch_inspect_draft");
+        }
+        if(op=="upload"){
+          var before=await run("restore");if(!good(before))return before;
+          var rec=core.GetDevToolsProtocolEventReceiver("Page.fileChooserOpened");
+          var signal=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+          EventHandler<CoreWebView2DevToolsProtocolEventReceivedEventArgs> handler=(sender,e)=>signal.TrySetResult(e.ParameterObjectAsJson);
+          rec.DevToolsProtocolEventReceived+=handler;
+          try{
+            await core.CallDevToolsProtocolMethodAsync("Page.enable","{}");
+            await core.CallDevToolsProtocolMethodAsync("Page.setInterceptFileChooserDialog","{\"enabled\":true}");
+            var attach=await click("attach");if(!good(attach))return attach;
+            var restore=await run("restore");if(!good(restore))return restore;
+            var media=await click("media");if(!good(media))return media;
+            if(await Task.WhenAny(signal.Task,Task.Delay(3000))!=signal.Task)return BridgeError(id,"article_file_chooser_timeout");
+            var ch=json.Deserialize<Dictionary<string,object>>(await signal.Task);
+            if(!ch.ContainsKey("backendNodeId")||core.Source!=url)return BridgeError(id,"article_chooser_changed");
+            restore=await run("restore");if(!good(restore))return restore;
+            await core.CallDevToolsProtocolMethodAsync("DOM.setFileInputFiles",json.Serialize(new{backendNodeId=ch["backendNodeId"],files=new[]{value}}));
+          }finally{rec.DevToolsProtocolEventReceived-=handler;await core.CallDevToolsProtocolMethodAsync("Page.setInterceptFileChooserDialog","{\"enabled\":false}");}
+          Dictionary<string,object> verify=null;
+          for(int i=0;i<32;i++){await Task.Delay(300);verify=await run("verify");if(good(verify))return verify;}
+          return verify;
+        }
+        if(op.StartsWith("delete:")){
+          var ctx=await click("context:"+op.Substring(7));if(!good(ctx))return ctx;
+        }
+        if(op=="calendar"||op=="schedule"){
+          for(int i=0;i<20;i++){var probe=await run("schedule");if(good(probe))break;
+            if(!probe.ContainsKey("error")||!new[]{"article_not_ready","upload_settling_wait"}.Contains(Convert.ToString(probe["error"])))return probe;
+            if(i==19)return probe;await Task.Delay(320);}
+        }
+        if(op=="new"||op=="calendar"){
+          var target=await run(op);
+          if(!good(target)){
+            if(target.ContainsKey("error")&&(string)target["error"]=="draft_already_open")return target;
+            var open=await click(op=="new"?"attach":"schedule");if(!good(open))return open;
+            for(int i=0;i<10;i++){target=await run(op);if(good(target))break;await Task.Delay(130);}
+            if(!good(target))return target;
+          }
+        }
+        if(op.StartsWith("confirm:"))await Task.Delay(600);
+        var dispatched=await click(op);if(!good(dispatched))return dispatched;
+        await Task.Delay(280);var state=await run("state");state["dispatched"]=op;state["verified"]=false;
+        if(op=="new"){for(int i=0;i<8&&state["editor"]==null;i++){await Task.Delay(180);state=await run("state");}
+          state["verified"]=state["editor"]!=null;if(state["editor"]==null){state["ok"]=false;state["error"]="article_editor_not_detected";}}
+        if(op=="calendar"&&!state.ContainsKey("dialog")){state["ok"]=false;state["error"]="schedule_dialog_missing";}
+        if(op.StartsWith("confirm:")){
+          for(int i=0;i<16;i++){
+            if(state.ContainsKey("scheduled")&&true.Equals(state["scheduled"]))break;
+            await Task.Delay(380);state=await run("state");
+          }
+          state["dispatched"]=op;state["verified"]=false;state["next"]="Read scheduled queue and compare ID, timestamp, full text and images. Do not retry automatically.";
+          if(!state.ContainsKey("scheduled")||!true.Equals(state["scheduled"])){state["ok"]=false;state["error"]="schedule_unconfirmed_check_queue";state["step"]="confirm";}
+        }
+        return state;
+       }catch(Exception ex){var r=BridgeError(id,"article_step_failed");r["step"]=step;r["detail"]=ex.Message;return r;}
+      }
+    }
     private async Task<Dictionary<string,object>> BridgeSlotFind(string id,string key,string query)
     {
         if(String.IsNullOrWhiteSpace(query)||query.Length>200)return BridgeError(id,"invalid_query");
@@ -1431,7 +1628,8 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         if(query=="@visual.screenshot")return await BridgeSlotCaptureVisual(id,key);
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
-        string original=core.Source;
+        if(key.StartsWith("telegram:")&&query!=null&&System.Text.RegularExpressions.Regex.IsMatch(query,@"^@article(:page:[0-9]{1,6}|:message:[0-9]{1,22}(:[0-9]{1,7})?)?$"))return await Article36(id,key,core,query=="@article"?"state":query.Substring(9));
+          string original=core.Source;
         bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
         using(var surface=new BridgeSlotSurface(frames[key],temporary))
         {
@@ -1551,7 +1749,8 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         if(String.IsNullOrWhiteSpace(elementId)||elementId.Length>100)return BridgeError(id,"invalid_element");
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
-        if(key.StartsWith("instagram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?$")){
+        if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
+          if(key.StartsWith("instagram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?$")){
  var target="https://www.instagram.com/"+new Uri(elementId).AbsolutePath.Trim('/')+"/";
  if(!WorkingUrlAllowed(key,target)||core.Profile.ProfileName!=key.Replace(':','-'))return BridgeError(id,"profile_mismatch");
  var done=new TaskCompletionSource<bool>();
@@ -1865,7 +2064,13 @@ string script=@"(()=>{
             }catch{return BridgeError(id,"file_unreadable");}
             paths.Add(full);
         }
-        string initialUrl=core.Source;
+        if(key.StartsWith("telegram:")&&!inspectOnly&&await core.ExecuteScriptAsync("!!(window.__neonaArticle36?.ed?.isConnected && window.__neonaArticle36.ed.matches('.chat-input-editor-expanded,[data-neona-article]') && window.__neonaArticle36.channel.startsWith(location.href+'|'))")=="true"){
+              if(paths.Count!=1)return BridgeError(id,"article_one_image_required");
+              var bytes=new byte[12];using(var f=File.OpenRead(paths[0]))f.Read(bytes,0,12);
+              if(!(bytes[0]==255&&bytes[1]==216&&bytes[2]==255)&&!(bytes[0]==137&&bytes[1]==80&&bytes[2]==78&&bytes[3]==71)&&!(bytes[0]==82&&bytes[8]==87&&bytes[9]==69&&bytes[10]==66&&bytes[11]==80))return BridgeError(id,"article_image_required");
+              return await Article36(id,key,core,"upload",paths[0]);
+          }
+          string initialUrl=core.Source;
         bool hidden=selected!=key||frames[key].Visibility!=Visibility.Visible;
         using(var surface=new BridgeSlotSurface(frames[key],hidden)){
             if(hidden)await Task.Delay(180);
@@ -2170,7 +2375,8 @@ string script=@"(()=>{
         WebView2 view;CoreWebView2 core;
         if(!BridgeSlotReady(key,out view,out core)||core.Source!=entry.Url)
             return BridgeError(id,"paste_slot_changed");
-        bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
+        if(key.StartsWith("telegram:")&&entry.ElementId.StartsWith("neona-")&&await core.ExecuteScriptAsync("!!document.querySelector('.ProseMirror[data-neona-article][data-neona-mcp-id="+entry.ElementId+"],.tiptap[data-neona-article][data-neona-mcp-id="+entry.ElementId+"]')")=="true")return await Article36(id,key,core,"paste",value,entry.ElementId);
+          bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
         using(var surface=new BridgeSlotSurface(frames[key],temporary))
         {
             if(temporary)await Task.Delay(170);
@@ -2371,7 +2577,7 @@ string script=@"(()=>{
         if(!agentBridgeRequests.Add(id))return BridgeError(id,"duplicate_request");
         if(agentBridgeRequests.Count>2048)agentBridgeRequests.Clear();
         if(AgentString(cmd,"tab_id")=="mira:dot")return await Dot68(id,op,cmd);
-        if(op=="tabs"&&AgentString(cmd,"group")=="mira")return new Dictionary<string,object>{{"id",id},{"ok",true},{"group",DotTitle620},{"tabs",new[]{new{tab_id="mira:dot",title=DotTitle620,state=mira64!=null?"opened":"not_ready",use="browser_read → browser_tab_paste_text → browser_tab_click with send_element_id only on request"}}}};
+        if(op=="tabs"&&AgentString(cmd,"group")=="mira")return new Dictionary<string,object>{{"id",id},{"ok",true},{"group",DotTitle620},{"tabs",new[]{new{tab_id="mira:dot",title=DotTitle620,state=DotState36(),use="browser_read → browser_tab_paste_text → browser_tab_click with send_element_id only on request"}}}};
         if(op=="work4")return await Work4(id,cmd);
         if(!new[]{"groups","tabs","open_tab","read_tab","account_tab","slots","slot_read","slot_find","slot_click","slot_type","slot_screenshot","slot_file_upload","paste_begin","paste_chunk","paste_commit","paste_abort","tab_find","tab_click","tab_type","tab_file_upload","tab_screenshot","tab_paste_text"}.Contains(op))return BridgeError(id,"unsupported_operation");
         if(cmd.Keys.Any(k=>!new[]{"id","op","group","url","tab_id","service","profile","query","element_id","text","paths","inspect_only","transfer","utf8_bytes","sha256","seq"}.Contains(k)))return BridgeError(id,"invalid_fields");

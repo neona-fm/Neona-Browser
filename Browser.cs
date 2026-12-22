@@ -1,4 +1,4 @@
-﻿// Neona Agent Browser Stage 6.3 - ONE WPF WINDOW, TEN persistent named WebView2 profiles.
+// Neona Agent Browser Stage 6.3 - ONE WPF WINDOW, TEN persistent named WebView2 profiles.
 // Only http://127.0.0.1:PORT/neona-shell-test/{service}/{role}, no live accounts.
 // JSON line stdio protocol is internal to the test harness; NOT MCP or network exposed.
 // The accepted Python SQLite ShellController + Stage5 Broker owns agent permissions.
@@ -882,14 +882,16 @@ public sealed partial class NeonaCommunicationHost
 
     // Dot. Изолированный WebView2 не регистрируется ни в группах, ни в MCP.
     // Пользователь указывает адрес своего Dot локально.
+      static string dotConfig36="ready";
       static readonly string miraUrl64=ReadDotUrl();
       static string ReadDotUrl(){
           try{
               string s=File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"dot-url.txt")).Trim();
               Uri u;
               if(Uri.TryCreate(s,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.Host=="chatgpt.com"&&u.IsDefaultPort&&u.UserInfo==""&&System.Text.RegularExpressions.Regex.IsMatch(u.AbsolutePath,@"^/dots/[a-zA-Z0-9_~-]+/?$"))return u.GetLeftPart(UriPartial.Path);
-          }catch{}
-          return "https://chatgpt.com/";
+          dotConfig36="dot_url_invalid";
+            }catch(FileNotFoundException){dotConfig36="dot_url_missing";}catch{dotConfig36="dot_url_unreadable";}
+            return "https://chatgpt.com/";
       }
     static readonly string miraBase64=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Voice");
     // Имя берём только с привязанной страницы Dot. Команды голоса независимы.
@@ -901,7 +903,7 @@ public sealed partial class NeonaCommunicationHost
     async Task Name620(){
         if(checking620||stopping||mira64==null||mira64.CoreWebView2==null)return;
         var core=mira64.CoreWebView2;
-        if(core.Source!=miraUrl64)return;
+        if(!DotMatch36(core.Source))return;
         checking620=true;
         try{
             var raw=await core.ExecuteScriptAsync(@"(()=>{
@@ -914,7 +916,7 @@ public sealed partial class NeonaCommunicationHost
              return unique.length===1?unique[0]:'';
             })()");
             string n=json.Deserialize<string>(raw);
-            if(core.Source!=miraUrl64||String.IsNullOrWhiteSpace(n)||n.Length>64||n.Any(Char.IsControl)||n==dotName620)return;
+            if(!DotMatch36(core.Source)||String.IsNullOrWhiteSpace(n)||n.Length>64||n.Any(Char.IsControl)||n==dotName620)return;
             dotName620=n;dotOpen620.Content=DotTitle620;
             if(miraFrame64.Visibility==Visibility.Visible)summary.Text=DotTitle620;
         }catch{}finally{checking620=false;}
@@ -1032,7 +1034,21 @@ void Link623(string raw,bool ordinary=false){
             finally{routing623=false;}
         }));
     }
-    void Hide64(){if(miraFrame64!=null)miraFrame64.Visibility=Visibility.Collapsed;}
+    // Один Dot на профиль. Не выдаём URL из авторизации и не разрешаем соседние чаты.
+      static bool DotMatch36(string value){
+          Uri u;
+          return dotConfig36=="ready" && Uri.TryCreate(value,UriKind.Absolute,out u) &&
+            u.Scheme=="https" && u.IsDefaultPort && u.UserInfo=="" && u.Host=="chatgpt.com" &&
+            u.AbsolutePath.TrimEnd('/')==new Uri(miraUrl64).AbsolutePath.TrimEnd('/');
+      }
+      string DotState36(){
+          if(dotConfig36!="ready")return dotConfig36;
+          if(mira64==null)return "dot_tab_missing";
+          if(mira64.CoreWebView2==null)return "dot_webview_pending";
+          if(opening64||mira64.CoreWebView2.Source=="about:blank")return "dot_loading";
+          return DotMatch36(mira64.CoreWebView2.Source)?"opened":"dot_url_mismatch";
+      }
+      void Hide64(){if(miraFrame64!=null)miraFrame64.Visibility=Visibility.Collapsed;}
     void Show64(){
         foreach(var f in frames.Values)f.Visibility=Visibility.Collapsed;
         foreach(var t in publicAgentTabs.Values)AgentTabVisibility(t,false);
@@ -1046,7 +1062,7 @@ void Link623(string raw,bool ordinary=false){
     async Task Init64(bool show){
         if(sharedEnvironment==null||stopping)return;
         if(mira64!=null){
-            if(show){try{Show64();}catch{Note64("Не удалось переключиться на Dot.");return;}if(!opening64&&mira64.CoreWebView2!=null&&mira64.CoreWebView2.Source!=miraUrl64)mira64.CoreWebView2.Navigate(miraUrl64);}
+            if(show){try{Show64();}catch{Note64("Не удалось переключиться на Dot.");return;}if(!opening64&&mira64.CoreWebView2!=null&&!DotMatch36(mira64.CoreWebView2.Source))mira64.CoreWebView2.Navigate(miraUrl64);}
             return;
         }
         opening64=true;
@@ -1060,16 +1076,16 @@ void Link623(string raw,bool ordinary=false){
             var c=mira64.CoreWebView2;if(c.Profile.ProfileName!=options.ProfileName)throw new IOException();
             c.Settings.AreHostObjectsAllowed=false;c.Settings.IsWebMessageEnabled=false;
             c.Settings.IsPasswordAutosaveEnabled=false;
-            c.NewWindowRequested+=(o,e)=>{e.Handled=true;if(e.IsUserInitiated&&c.Source==miraUrl64)Link623(e.Uri);};
+            c.NewWindowRequested+=(o,e)=>{e.Handled=true;if(e.IsUserInitiated&&DotMatch36(c.Source))Link623(e.Uri);};
             c.PermissionRequested+=(o,e)=>{
-                Uri u;bool allow=e.PermissionKind==CoreWebView2PermissionKind.Microphone&&c.Source==miraUrl64&&Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.GetLeftPart(UriPartial.Authority)=="https://chatgpt.com"&&(enabled64||miraFrame64.IsVisible&&window.IsActive&&MessageBox.Show(window,"Разрешить микрофон Dot?","Dot",MessageBoxButton.YesNo)==MessageBoxResult.Yes);
+                Uri u;bool allow=e.PermissionKind==CoreWebView2PermissionKind.Microphone&&DotMatch36(c.Source)&&Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.GetLeftPart(UriPartial.Authority)=="https://chatgpt.com"&&(enabled64||miraFrame64.IsVisible&&window.IsActive&&MessageBox.Show(window,"Разрешить микрофон Dot?","Dot",MessageBoxButton.YesNo)==MessageBoxResult.Yes);
                 e.State=allow?CoreWebView2PermissionState.Allow:CoreWebView2PermissionState.Deny;
             };
-            c.NavigationStarting+=(o,e)=>{Uri u;if(c.Source==miraUrl64&&Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Host!="chatgpt.com"&&(u.Scheme=="http"||u.Scheme=="https")){e.Cancel=true;if(e.IsUserInitiated)Link623(e.Uri);return;}Stop64();
+            c.NavigationStarting+=(o,e)=>{Uri u;if(DotMatch36(c.Source)&&Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Host!="chatgpt.com"&&(u.Scheme=="http"||u.Scheme=="https")){e.Cancel=true;if(e.IsUserInitiated)Link623(e.Uri);return;}Stop64();
                 if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||u.UserInfo.Length!=0){e.Cancel=true;return;}
-                if(u.Host=="chatgpt.com"&&(u.AbsolutePath.StartsWith("/c/")||u.AbsolutePath.StartsWith("/dots/")&&e.Uri!=miraUrl64))e.Cancel=true;
+                if(u.Host=="chatgpt.com"&&(u.AbsolutePath.StartsWith("/c/")||u.AbsolutePath.StartsWith("/dots/")&&!DotMatch36(e.Uri)))e.Cancel=true;
             };
-            c.SourceChanged+=(o,e)=>{if(c.Source!=miraUrl64){Stop64();dotName620="";dotOpen620.Content=DotTitle620;}next620=DateTime.MinValue;};
+            c.SourceChanged+=(o,e)=>{if(!DotMatch36(c.Source)){Stop64();dotName620="";dotOpen620.Content=DotTitle620;}next620=DateTime.MinValue;};
         c.NavigationCompleted+=async(o,e)=>{if(e.IsSuccess)await Name620();};
             c.ProcessFailed+=(o,e)=>{Stop64();Note64("Сбой вкладки Dot. Откройте её снова.");};
             if(!show)Hide64();
@@ -1081,9 +1097,9 @@ void Link623(string raw,bool ordinary=false){
     }
     string FinishPattern67(){return finish67=="стоп"?"стоп|stop":finish67.Replace("е","[её]").Replace(" ",@"[\s,;:.!?…—–-]+");}
     async Task<string> Probe64(string action){
-        if(stopping||mira64==null||mira64.CoreWebView2==null||mira64.CoreWebView2.Source!=miraUrl64)return "outside";
+        if(stopping||mira64==null||mira64.CoreWebView2==null||!DotMatch36(mira64.CoreWebView2.Source))return "outside";
         var task=mira64.CoreWebView2.ExecuteScriptAsync(@"(action=>{
-if(location.href!=="+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(miraUrl64)+@")return 'outside';
+if(location.href!=="+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(mira64.CoreWebView2.Source)+@")return 'outside';
 const visible=n=>n&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden';
 const buttons=Array.from(document.querySelectorAll('button')).filter(visible);
 const by=names=>{const a=buttons.filter(b=>names.includes((b.getAttribute('aria-label')||b.title||b.textContent||'').trim()));return a.length===1?a[0]:null};
@@ -2890,8 +2906,12 @@ return 'idle'
         }
     }
     private async void ManageMic56(Button button,CoreWebView2PermissionKind requestKind=CoreWebView2PermissionKind.Microphone){
-        var tab=SelectedOrdinaryTab();
-        var core=tab==null||tab.View==null?null:tab.View.CoreWebView2;
+        bool dot=miraFrame64!=null&&miraFrame64.Visibility==Visibility.Visible;
+          if(dot&&(requestKind!=CoreWebView2PermissionKind.Microphone||DotState36()!="opened")){
+              MessageBox.Show(window,"Dot · "+DotState36()+"\nПроверьте dot-url.txt рядом с EXE, вход и адрес своего Dot. Доступно только разрешение микрофона.","Dot");return;}
+          var tab=SelectedOrdinaryTab();
+          Func<bool> current36=()=>dot ? (miraFrame64.Visibility==Visibility.Visible&&DotState36()=="opened") : ((miraFrame64==null||miraFrame64.Visibility!=Visibility.Visible)&&SelectedOrdinaryTab()==tab);
+        var core=dot?mira64.CoreWebView2:tab==null||tab.View==null?null:tab.View.CoreWebView2;
         Uri uri;
         if(core==null||!Uri.TryCreate(core.Source,UriKind.Absolute,out uri)||uri.Scheme!="https"){
             MessageBox.Show(window,"Сначала откройте сайт HTTPS.","Микрофон");return;
@@ -2904,15 +2924,15 @@ return 'idle'
             var states=await profile.GetNonDefaultPermissionSettingsAsync();
             var setting=states.FirstOrDefault(x=>x.PermissionKind==kind&&x.PermissionOrigin.TrimEnd('/')==origin);
             var state=setting==null?CoreWebView2PermissionState.Default:setting.PermissionState;
-            if(SelectedOrdinaryTab()!=tab||new Uri(core.Source).GetLeftPart(UriPartial.Authority)!=origin)return;
-            var answer=MessageBox.Show(window,origin+"\nДоступ в этом профиле: "+(state==CoreWebView2PermissionState.Allow?"разрешён":state==CoreWebView2PermissionState.Deny?"запрещён":"по запросу")+"\n\nДа — разрешить доступ для сайта в этой группе.\nНет — запретить.\nОтмена — оставить как есть.",Permission58(requestKind),MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
-            if(answer==MessageBoxResult.Cancel||SelectedOrdinaryTab()!=tab||new Uri(core.Source).GetLeftPart(UriPartial.Authority)!=origin)return;
+            if(!current36()||new Uri(core.Source).GetLeftPart(UriPartial.Authority)!=origin)return;
+            var answer=MessageBox.Show(window,(dot?"Dot · ":"")+origin+"\nДоступ в этом профиле: "+(state==CoreWebView2PermissionState.Allow?"разрешён":state==CoreWebView2PermissionState.Deny?"запрещён":"по запросу")+"\n\nДа — разрешить доступ для сайта в этой группе.\nНет — запретить.\nОтмена — оставить как есть.",Permission58(requestKind),MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
+            if(answer==MessageBoxResult.Cancel||!current36()||new Uri(core.Source).GetLeftPart(UriPartial.Authority)!=origin)return;
             var next=answer==MessageBoxResult.Yes?CoreWebView2PermissionState.Allow:CoreWebView2PermissionState.Deny;
             await profile.SetPermissionStateAsync(kind,origin,next);
             var verify=await profile.GetNonDefaultPermissionSettingsAsync();
             if(!verify.Any(x=>x.PermissionKind==kind&&x.PermissionOrigin.TrimEnd('/')==origin&&x.PermissionState==next))throw new InvalidOperationException("Профиль не подтвердил разрешение.");
-            if(SelectedOrdinaryTab()!=tab||new Uri(core.Source).GetLeftPart(UriPartial.Authority)!=origin)return;
-            if(MessageBox.Show(window,Permission58(requestKind)+" · "+(next==CoreWebView2PermissionState.Allow?"разрешён":"запрещён")+" для "+origin+". Обновить страницу сейчас? Несохранённый текст может исчезнуть.",Permission58(requestKind),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes&&SelectedOrdinaryTab()==tab&&new Uri(core.Source).GetLeftPart(UriPartial.Authority)==origin)core.Reload();
+            if(!current36()||new Uri(core.Source).GetLeftPart(UriPartial.Authority)!=origin)return;
+            if(MessageBox.Show(window,Permission58(requestKind)+" · "+(next==CoreWebView2PermissionState.Allow?"разрешён":"запрещён")+" для "+origin+". Обновить страницу сейчас? Несохранённый текст может исчезнуть.",Permission58(requestKind),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes&&current36()&&new Uri(core.Source).GetLeftPart(UriPartial.Authority)==origin)core.Reload();
         }catch(Exception ex){MessageBox.Show(window,"Не удалось подтвердить доступ: "+ex.Message,Permission58(requestKind));}
         finally{button.IsEnabled=true;}
     }
