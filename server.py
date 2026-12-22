@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.5"
+VERSION="1.1.6"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -368,6 +368,52 @@ def run628(name,cmd,wait_seconds=10):
         remaining=end-time.monotonic()
         if remaining<=0:return loading628(tid)
         time.sleep(min(.25,remaining))
+
+# Telegram Web K: discoverability through tools/list and live results.
+ARTICLE_GUIDE46 = ("Telegram Web K: browser_slot_find(query='@article') checks channel, menu, editor, blocks. "
+ "browser_slot_click(element_id='@article:attach') lists attachments. @article:new opens Article only when no draft; reuse an open editor. "
+ "browser_slot_paste_text(element_id=editor,text=paragraphs) only into empty editor. "
+ "Click @article:caret:N or @article:caret:N:OFFSET (paragraph 1-based, UTF-16), then browser_slot_file_upload(paths=[one absolute Windows image path]); "
+ "verify figure_index and @article blocks after each image; @article:page:18 for more. "
+ "Schedule: click @article:calendar, use fresh pick IDs, browser_slot_type for time, recheck @article, click fresh confirm once. "
+ "Check @article:queue then find @article:message:ID. Never retry confirmation or substitute Send. "
+ "Immediate publication only on explicit request: find Send/Отправить, click verified button once and verify channel.")
+for _tool46 in ('find','click','paste_text','file_upload'):
+    _entry46=TOOLS['browser_slot_'+_tool46]
+    _entry46['description']=ARTICLE_GUIDE46+' '+_entry46['description']
+
+def discover46(name,cmd,data):
+    if cmd.get('service')!='telegram' or name not in ('browser_slot_read','browser_slot_click','browser_slot_find','browser_slot_paste_text','browser_slot_file_upload'):return
+    q=cmd.get('query','').strip().casefold()
+    item=cmd.get('element_id','')
+    target=data.get('result')
+    target=target if isinstance(target,dict) else {}
+    clip=item=='@article:attach' or target.get('tag')=='attach-menu-button' or target.get('aria','').casefold() in ('прикрепить','attach','add attachment')
+    article=q in ('article','статья')
+    if article and not data.get('count'):
+        data['fallback_hint']="Telegram: browser_slot_find(query='@article') → inspect editor and menu. If no draft, browser_slot_click(element_id='@article:new')."
+    if not data.get('ok'):return
+    state=data if q=='@article' or 'blocks' in data and 'menu' in data else {}
+    for delay in ([.14,.2,.35,.45] if clip else [0]):
+        if delay:time.sleep(delay)
+        if delay or not state:
+            state=bridge(dict(id=uuid.uuid4().hex,op='slot_find',service='telegram',profile=cmd['profile'],query='@article'))
+        if state.get('menu') or not clip:break
+    if not state.get('ok'):
+        data['article_probe_error']=state.get('error','unavailable')
+        return
+    menu=state.get('menu') or []
+    editor=state.get('editor')
+    if clip or menu:
+        data['menu']=menu
+        data['menu_observed']=bool(menu)
+    if clip or menu or editor or article or q.startswith('@article') or item.startswith('@article'):
+        data['article_hint']=ARTICLE_GUIDE46
+        if editor:
+            data['article_editor']=editor
+            data['article_next']='Existing editor: inspect @article blocks before editing. Do not start a second article.'
+        elif clip and not menu:data['article_next']='No menu observed. Recheck @article and channel permissions.'
+        if menu:data['menu_hint']='browser_slot_find(query=visible label) then browser_slot_click(element_id=match ID).'
 
 def once628(name,cmd):
     if name in ("browser_action","browser_tab_click","browser_tab_paste_text","browser_tab_file_upload","browser_tab_type","browser_open","browser_slot_click","browser_slot_type","browser_slot_paste_text","browser_slot_file_upload"):
@@ -766,6 +812,8 @@ class Handler(BaseHTTPRequestHandler):
                 return error(-32602,"Invalid arguments")
             try:
                 data=run628(name,cmd)
+                try:discover46(name,cmd,data)
+                except Exception as exc:data["article_probe_error"]=type(exc).__name__
                 if data.get("ok") and cmd.get("service")=="vk" and name in ("browser_slot_read","browser_slot_find","browser_slot_type","browser_slot_paste_text"):
                     for field in (data.get("matches") or data.get("elements") or []):
                         if isinstance(field,dict) and field.get("placeholder")=="Поиск по постам" and field.get("type")=="search" and field.get("element_id"):

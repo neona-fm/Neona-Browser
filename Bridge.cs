@@ -1708,6 +1708,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                     return {matches:out,count:out.length};
                 }
                 const all=[...new Set([active,
+                     ...(location.hostname==='web.telegram.org'?document.querySelectorAll('.btn-menu-item,[role=menuitem],.MenuItem,.menu-item,[role=menu] button,.bubble.menu-item'):[]),
                     ...overlays.flatMap(x=>[x,...x.querySelectorAll('button,a,input,textarea,[contenteditable],[role=button],[role=textbox],[aria-label],[placeholder],[aria-placeholder],[data-placeholder],[title]')]),
                     ...document.querySelectorAll('button,a,input,textarea,[contenteditable],[role=button],[role=textbox],[aria-label],[placeholder],[aria-placeholder],[data-placeholder],[title]')
                 ])].filter(visible);
@@ -1731,7 +1732,10 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                     const d={tag:e.tagName.toLowerCase(),role:clean(e.getAttribute('role'),40),text:clean(e.innerText,150),
                         aria:clean(e.getAttribute('aria-label'),130),placeholder:attr||clean(inherited,130),title:clean(e.getAttribute('title'),110),
                         type:clean(e.getAttribute('type'),30),editable:edit,active:e===active,modal:!!modal};
-                    const hay=[d.text,d.aria,d.placeholder,d.title,d.role,d.tag,alias,edit?'contenteditable editor editable message input':'',e===active&&edit?'active active_editable':''].join(' ').toLowerCase();
+                    if(location.hostname==='web.telegram.org'&&e.matches('.btn-menu-item,[role=menuitem],.MenuItem,.menu-item,[role=menu] button,.bubble.menu-item')){
+                         d.role='menuitem';d.text=clean(d.aria||d.title||e.innerText||e.textContent).replace(/[\uE000-\uF8FF]/g,'').trim();
+                     }
+                     const hay=[d.role==='menuitem'&&/^(статья|article|создать статью)$/i.test(d.text)?'статья article':'',d.text,d.aria,d.placeholder,d.title,d.role,d.tag,alias,edit?'contenteditable editor editable message input':'',e===active&&edit?'active active_editable':''].join(' ').toLowerCase();
                     if(!hay.includes(q)||e===document.body)continue;
                     let eid=e.getAttribute('data-neona-mcp-id');if(!/^neona-[a-f0-9]{10}-[0-9]+$/.test(eid||'')){eid=prefix+(out.length+1);e.setAttribute('data-neona-mcp-id',eid)}
                     d.element_id=eid;out.push(d);if(out.length>=25)break;
