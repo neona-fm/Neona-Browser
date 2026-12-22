@@ -916,13 +916,20 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
     private static object Navigation619(PublicAgentTab t){
         return new {state=t.Nav619,id=t.NavigationId.ToString(),error=t.Error619,http_status=t.Http619,last_error=t.LastError619,document_check=t.Evidence619};
     }
-    private Dictionary<string,object> BridgeTabs(string id,AgentWorkspace w){
+    private static string ChatRef45(string value){
+         Uri u;Guid g;
+         if(!Uri.TryCreate(value,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||u.Host!="chatgpt.com"||u.UserInfo!="")return "";
+         var m=System.Text.RegularExpressions.Regex.Match(u.AbsolutePath,@"^/(?:g/[^/]+/)?c/([a-fA-F0-9-]{36})/?$");
+         if(!m.Success||!Guid.TryParseExact(m.Groups[1].Value,"D",out g))return "";
+         using(var sha=System.Security.Cryptography.SHA256.Create())return "chat-"+BitConverter.ToString(sha.ComputeHash(g.ToByteArray()),0,16).Replace("-","").ToLowerInvariant();
+     }
+     private Dictionary<string,object> BridgeTabs(string id,AgentWorkspace w){
         return new Dictionary<string,object>{
             {"id",id},{"ok",true},{"group",w.Label},
             {"tabs",publicAgentTabs.Values.Where(t=>t.Workspace==w.Id)
                 .Select(t=>new Dictionary<string,object>{
                     {"tab_id",t.Id},{"url",Uri.TryCreate(t.Url,UriKind.Absolute,out var u)?u.GetLeftPart(UriPartial.Authority)+"/":""},
-                    {"state",t.State},{"last_navigation",Navigation619(t)},{"active_in_group",w.SelectedId==t.Id},
+                    {"state",t.State},{"last_navigation",Navigation619(t)},{"chat_ref",t.View==null||t.View.CoreWebView2==null?"":ChatRef45(t.View.CoreWebView2.Source)},{"active_in_group",w.SelectedId==t.Id},
                     {"agent_opened",agentBridgeOpened.Contains(t.Id)}
                 }).ToArray()}
         };
@@ -933,14 +940,14 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
     private void AgentTabVisibility(PublicAgentTab tab,bool selected){
         if(tab==null||tab.Frame==null)return;
         if(selected){
-            tab.Frame.Width=Double.NaN;tab.Frame.Height=Double.NaN;
+            tab.Frame.Margin=new Thickness(0);tab.Frame.Width=Double.NaN;tab.Frame.Height=Double.NaN;
             tab.Frame.Opacity=1;tab.Frame.IsHitTestVisible=true;
             tab.Frame.HorizontalAlignment=HorizontalAlignment.Stretch;
             tab.Frame.VerticalAlignment=VerticalAlignment.Stretch;
             Panel.SetZIndex(tab.Frame,0);
             tab.Frame.Visibility=Visibility.Visible;
         }else if(agentBridgeOpened.Contains(tab.Id)||agentBridgeObserved.Contains(tab.Id)){
-            tab.Frame.Width=2;tab.Frame.Height=2;
+            tab.Frame.Margin=new Thickness(-4096,-4096,0,0);tab.Frame.Width=2;tab.Frame.Height=2;
             tab.Frame.Opacity=0;tab.Frame.IsHitTestVisible=false;
             tab.Frame.HorizontalAlignment=HorizontalAlignment.Left;
             tab.Frame.VerticalAlignment=VerticalAlignment.Top;
@@ -1084,7 +1091,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         page.TryGetValue("account_ui",out hints);page.TryGetValue("visible_buttons",out buttons);
         return new Dictionary<string,object>{{"id",id},{"ok",true},{"tab_id",tabId},
             {"group",agentWorkspaces.ContainsKey(group)?agentWorkspaces[group].Label:group},
-            {"title",Convert.ToString(title)},{"host",Convert.ToString(host)},
+            {"title",Convert.ToString(title)},{"chat_ref",ChatRef45(original)},{"host",Convert.ToString(host)},
             {"text",new string(Convert.ToString(body).Take(6000).ToArray())},{"truncated",Convert.ToString(body).Length>6000},{"continue_with","browser_page: read, offset 6000"},{"sensitive_inputs_present",sensitive??false},
             {"account_ui",hints??new object[0]},{"visible_buttons",buttons??new object[0]}};
     }
@@ -1145,7 +1152,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         finally{
             try{if(menuOpened)await core.ExecuteScriptAsync(close);}catch{}
             try{if(sidebarOpened)await core.ExecuteScriptAsync(collapse);}catch{}
-            if(inspectHidden&&OwnerTabStillPresent(tab)){tab.Frame.Width=2;tab.Frame.Height=2;}
+            if(inspectHidden&&OwnerTabStillPresent(tab)&&SelectedOrdinaryTab()!=tab){tab.Frame.Margin=new Thickness(-4096,-4096,0,0);tab.Frame.Width=2;tab.Frame.Height=2;}
         }
     }
 
@@ -1243,7 +1250,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         private readonly Border frame;
         private readonly bool changed;
         private readonly Visibility visibility;
-        private readonly double width,height,opacity;
+        private readonly Thickness priorMargin;private readonly double width,height,opacity;
         private readonly bool hit;
         private readonly HorizontalAlignment horizontal;
         private readonly VerticalAlignment vertical;
@@ -1254,14 +1261,15 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
             if(frame==null||!temporary)return;
             changed=true;visibility=frame.Visibility;width=frame.Width;height=frame.Height;opacity=frame.Opacity;
             hit=frame.IsHitTestVisible;horizontal=frame.HorizontalAlignment;vertical=frame.VerticalAlignment;z=Panel.GetZIndex(frame);
-            frame.Width=1100;frame.Height=760;frame.Opacity=0;frame.IsHitTestVisible=false;
+            // WebView2 owns a child HWND. WPF opacity and Z order do not hide that HWND.
+             priorMargin=frame.Margin;frame.Margin=new Thickness(-4096,-4096,0,0);frame.Width=1100;frame.Height=760;frame.Opacity=0;frame.IsHitTestVisible=false;
             frame.HorizontalAlignment=HorizontalAlignment.Left;frame.VerticalAlignment=VerticalAlignment.Top;
             Panel.SetZIndex(frame,-2000);frame.Visibility=Visibility.Visible;
         }
         public void Dispose()
         {
-            if(!changed||frame==null)return;
-            frame.Width=width;frame.Height=height;frame.Opacity=opacity;frame.IsHitTestVisible=hit;
+            if(!changed||frame==null||frame.Margin.Left!=-4096)return;
+            frame.Visibility=visibility;frame.Margin=priorMargin;frame.Width=width;frame.Height=height;frame.Opacity=opacity;frame.IsHitTestVisible=hit;
             frame.HorizontalAlignment=horizontal;frame.VerticalAlignment=vertical;Panel.SetZIndex(frame,z);frame.Visibility=visibility;
         }
     }
