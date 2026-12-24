@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.6"
+VERSION="1.1.7"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -263,6 +263,189 @@ for key,actions,desc in [
     for k in ("delta","limit","offset","timeout_ms","x","y","x2","y2"):props[k]={"type":"integer"}
     TOOLS[key]={"description":desc,"inputSchema":{"type":"object","properties":props,"required":["action"],"additionalProperties":False},"annotations":{"readOnlyHint":key=="browser_page","destructiveHint":key=="browser_action","openWorldHint":True}}
 TOOLS["browser_diagnostics"]={"description":"Live Neona version, server tool names, leases and recent actions without page data","inputSchema":{"type":"object","properties":{},"additionalProperties":False},"annotations":{"readOnlyHint":True,"openWorldHint":False}}
+_vk_lock=threading.Lock()
+TOOLS['browser_slot_paste_text']['description']+=' VK: element_id @vk:send:GROUP_ID, text JSON {"text":"...","paths":[],"publish":true}. Open target community first. Never retry an uncertain submission.'
+def vk_groups(cmd):
+    base=dict(service="vk",profile=cmd["profile"])
+    def call(n,**kw):
+        name="browser_slot_"+n
+        return run628(name,prepare4(name,dict(base,**kw)))
+    seen={}
+    last=-1
+    for attempt in range(10):
+        d=call("find",query="@vk:groups")
+        if not d.get("selected"):return fail4("select_managed_first")
+        for path,title in d["links"]:seen[path]=title
+        if d["path"]=="/groups/my_admin" and len(seen)==last:break
+        last=len(seen)
+        if not call("click",element_id="@vk:more").get("ok"):return fail4("scroll_failed")
+        time.sleep(1.7)
+    return dict(ok=True,count=len(seen),groups=list(seen.items()),role_verified=False,compare_with_vk_total=True)
+VK_HELP=dict(ok=True,version="1.1.7",read_only=True,
+    find="browser_slot_find @vk:GROUP_ID:state — home, admin, dialogs, editor, attachments, busy. @vk:GROUP_ID:comments:POST_ID. @vk:groups — список; @vk:managed / @vk:sync — управляемые.",
+    send="Открыть сообщество, проверить home/admin и dialogs=0. browser_slot_paste_text element_id=@vk:send:GROUP_ID, text — JSON строкой.",
+    params={"text":"1–3900 символов","paths":["один абсолютный путь Windows PNG/JPG/MP4 или пустой список"],"publish":False},
+    flow="Вставка → проверка текста → загрузка → проверка вложения → Далее → сверка. publish=false оставляет предпросмотр. true отправляет. При ошибке проверить step, upload и @posts, не повторять вслепую.")
+for _n in ("find","paste_text","click"):
+    _spec=TOOLS["browser_slot_"+_n]
+    _spec["description"]="VK: browser_slot_find @vk:help, @vk:GROUP_ID:state. browser_slot_paste_text @vk:send:GROUP_ID JSON text, paths, publish=false for preview. "+_spec["description"]
+
+def vk_send(cmd):
+    if not _vk_lock.acquire(False):return fail4("vk_busy")
+    stage="input"
+    sent=False
+    trace={}
+    info=dict(ok=None,prepared=None,selected=None)
+    reason=None
+    def stop(code):
+        nonlocal reason
+        reason=code
+        raise ValueError()
+    def norm(t):
+        import unicodedata
+        return unicodedata.normalize("NFC",t.replace("\r\n","\n").replace("\r","\n").replace("\xa0"," ").replace("\ufe0f","")).strip()
+    try:
+        g=cmd["element_id"].split(":")[-1]
+        args=json.loads(cmd["text"])
+        if not isinstance(args,dict) or set(args)-{"text","paths","publish"}:raise ValueError()
+        msg=args["text"].strip()
+        paths=args.get("paths",[])
+        if not 1<=len(msg)<=3900 or not isinstance(paths,list) or len(paths)>1 or any(not re.search(r"(?i)\.(jpg|jpeg|png|mp4)$",p) for p in paths):raise ValueError()
+        base=dict(service="vk",profile=cmd["profile"])
+        def make(n,**kw):return prepare4("browser_slot_"+n,dict(base,**kw))
+        if paths:upload=make("file_upload",paths=paths)
+        def call(n,**kw):
+            d=run628("browser_slot_"+n,make(n,**kw))
+            if not d.get("ok"):stop(d.get("error","bridge_error"))
+            return d
+        prefix="@vk:"+g+":"
+        def state():
+            d=call("find",query=prefix+"state")
+            if not d.get("home"):stop("wrong_group")
+            return d
+        def button(label):
+            a=[x for x in call("find",query=label)["matches"] if x.get("modal") and x.get("text")==label and not x.get("editable")]
+            if len(a)!=1:stop("button_not_unique")
+            call("click",element_id=a[0]["element_id"])
+        # Ожидаем переходы формы, повторяем только чтение.
+        def wait_open(label,seconds,predicate):
+            nonlocal stage
+            stage=label
+            start=time.monotonic()
+            while True:
+                d=state()
+                o=d.get("opening",{})
+                trace[label]=dict(o,elapsed_ms=int((time.monotonic()-start)*1000))
+                if not d.get("admin"):stop("management_missing")
+                if predicate(o):return d
+                if time.monotonic()-start>=seconds:stop(label+"_timeout")
+                time.sleep(.32)
+        d=wait_open("create_ready",6,lambda o:o.get("create") or o.get("forms"))
+        if d["dialogs"]:stop("dialog_already_open")
+        initial=d["opening"]
+        if initial.get("expanded")=="true" or initial.get("scoped"):stop("menu_already_open")
+        stage="compose"
+        call("click",element_id=prefix+"compose")
+        d=wait_open("menu_open",8,lambda o:o.get("forms") or o.get("choice") and
+                    (o.get("scoped") or not initial.get("choice") or o.get("expanded")=="true"))
+        # VK represents the Create menu itself as a dialog. Only skip selecting
+        # Post if a genuine editor has already opened; a menu is not a form.
+        if d["opening"].get("choice") and not d["opening"].get("editors"):
+            stage="post_choice"
+            button("Пост")
+        elif not d["opening"].get("editors"):
+            stop("post_choice_missing")
+        d=wait_open("form_open",14,lambda o:o.get("editors") and not o.get("choice"))
+        if d["dialogs"]!=1:stop("multiple_dialogs")
+        d=wait_open("editor_ready",10,lambda o:o.get("ready"))
+        if len(d["editor"])!=1 or d["editor"][0][2]:stop("editor_not_unique_or_not_empty")
+        stage="focus"
+        if not d["opening"]["focused"]:call("click",element_id=prefix+"focus")
+        d=wait_open("editor_focus",4,lambda o:o.get("focused"))
+        if len(d["editor"])!=1 or d["editor"][0][2]:stop("editor_changed_before_paste")
+        stage="paste"
+        call("paste_text",text=msg)
+        def editor_ok(d):
+            return len(d["editor"])==1 and norm(d["editor"][0][2])==norm(msg)
+        for _ in range(6):
+            time.sleep(.35)
+            d=state()
+            if editor_ok(d):break
+        else:stop("editor_text_mismatch")
+        before={x[0] for x in d["attachments"]}
+        isvideo=bool(paths and paths[0].lower().endswith(".mp4"))
+        expected=None
+        def media_ready(d,ref=None):
+            if d.get("busy"):return None
+            rows={x[0]:x for x in d["attachments"] if x[0] not in before and (isvideo or x[3]!="VIDEO")}
+            if len(rows)!=1:return None
+            a=next(iter(rows.values()))
+            if expected and abs(a[1]/a[2]/expected-1)>.035:return None
+            if ref and a[0]!=ref[0] and not expected and abs(a[1]/a[2]/(ref[1]/ref[2])-1)>.035:return None
+            return a
+        ref=None
+        if paths:
+            stage="upload"
+            if paths[0].lower().endswith(".png"):
+                with open(upload["paths"][0],"rb") as f:head=f.read(24)
+                if head[:8]!=b"\x89PNG\r\n\x1a\n":stop("invalid_png")
+                w,h=struct.unpack(">II",head[16:24])
+                expected=w/h
+            u=run628("browser_slot_file_upload",upload)
+            info.update(ok=u.get("ok"),prepared=u.get("prepared"),selected=u.get("cdp_selected"))
+            if not info["ok"]:stop(u.get("error","file_selection_failed"))
+            stage="attachment_before_next"
+            end=time.monotonic()+25
+            prev=None
+            while time.monotonic()<end:
+                time.sleep(.65)
+                d=state()
+                if not editor_ok(d):stop("editor_changed")
+                ref=media_ready(d)
+                if ref and ref==prev:break
+                prev=ref
+            else:stop("upload_busy" if d["busy"] else "attachment_missing_or_mismatched")
+            info["composition_verified"]=True
+        stage="next"
+        button("Далее")
+        stage="preview"
+        def preview_ok(d):
+            # VK preview adds whitespace-only blank lines between paragraphs.
+            # Compare content and paragraph boundaries, not redundant blank lines.
+            def preview_norm(text):
+                return re.sub(r"\n(?:[ \t]*\n)+","\n\n",norm(text))
+            p=preview_norm(d.get("preview",""))
+            return "Опубликовать" in p and ("\n"+preview_norm(msg)+"\n") in ("\n"+p+"\n")
+        end=time.monotonic()+16
+        while time.monotonic()<end:
+            time.sleep(.55)
+            d=state()
+            if preview_ok(d) and (not paths or media_ready(d,ref)):break
+        else:stop("preview_text_mismatch" if not preview_ok(d) else "preview_attachment_missing_or_mismatched")
+        if paths:info["preview_verified"]=True
+        if args.get("publish") is not True:return dict(ok=True,step=stage,submitted=False,upload=info)
+        stage="story_settings"
+        call("click",element_id=prefix+"nostory")
+        time.sleep(.6)
+        def check(label,want):
+            rows=[o for o in state()["options"] if o[3].startswith(label)]
+            if len(rows)!=1 or rows[0][1] is not want:raise ValueError()
+        check("Опубликовать в истории",False)
+        stage="submit"
+        d=state()
+        if not preview_ok(d) or "ошибка" in d["preview"].lower():stop("preview_changed")
+        if paths and not media_ready(d,ref):stop("attachment_lost_before_submit")
+        if paths and paths[0].lower().endswith(".mp4") and not re.search(r"(?m)^\d+:\d\d$",d["preview"]):raise ValueError()
+        sent=True
+        call("click",element_id=prefix+"publish")
+        time.sleep(2)
+        stage="verify_with_posts"
+        hits=call("find",query="@posts:"+msg[:70]).get("posts",[])
+        hits=[p for p in hits if p.get("post_id","").startswith("-"+g+"_") and msg[:70] in p.get("text","") and "только что" in p["text"]]
+        return dict(ok=True,submitted=True,verified=False,step=stage,upload=info,candidate=hits[0]["post_id"] if len(hits)==1 else None)
+    except Exception:return dict(ok=False,error=reason or "vk_"+stage+"_failed",error_code=reason or "VK_"+stage.upper(),step=stage,opening=trace,upload=info,submission_uncertain=sent)
+    finally:_vk_lock.release()
+
 def prepare4(name,args):
     if name not in ("browser_page","browser_action","browser_diagnostics"):
         if not isinstance(args,dict):raise ValueError()
@@ -607,7 +790,7 @@ def normalized_args(name,args):
         if len(args["text"].encode("utf-8"))>524288:
             raise ValueError("Paste UTF8 payload exceeds limit")
         eid=args.get("element_id","active")
-        if not isinstance(eid,str) or not (eid in ("active","active_editable") or re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",eid)):
+        if not isinstance(eid,str) or not (eid in ("active","active_editable") or args["service"]=="vk" and re.fullmatch(r"@vk:send:[1-9][0-9]{0,15}",eid) or re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",eid)):
             raise ValueError("Invalid editable identifier")
         return {"id":uuid.uuid4().hex,"op":"slot_paste_text",
                 "service":args["service"],"profile":args["profile"],
@@ -656,7 +839,7 @@ def normalized_args(name,args):
     if name=="browser_slot_find" and len(args["query"])>200:
         raise ValueError("Invalid query")
     if name in ("browser_slot_click","browser_slot_type"):
-        if not (name=="browser_slot_click" and args["service"]=="telegram" and re.fullmatch(r"@article:(?:(?:context|delete):[0-9]{1,22}|attach|new|schedule|calendar|queue|caret:[0-9]{1,4}(?::[0-9]{1,6})?|pick:[0-9a-f]{12}|confirm:[0-9a-f]{12})",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"@enter:neona-[a-f0-9]{10}-[0-9]+",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
+        if not (name=="browser_slot_click" and args["service"]=="telegram" and re.fullmatch(r"@article:(?:(?:context|delete):[0-9]{1,22}|attach|new|schedule|calendar|queue|caret:[0-9]{1,4}(?::[0-9]{1,6})?|pick:[0-9a-f]{12}|confirm:[0-9a-f]{12})",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"(?:@enter:neona-[a-f0-9]{10}-[0-9]+|@vk:(?:sync|managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:delete|pin):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15})))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
             raise ValueError("Invalid element")
     if name=="browser_slot_type" and len(args["text"])>4000:
         raise ValueError("Invalid text")
@@ -811,7 +994,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError,TypeError):
                 return error(-32602,"Invalid arguments")
             try:
-                data=run628(name,cmd)
+                data=dict(VK_HELP) if name=='browser_slot_find' and cmd.get('service')=='vk' and cmd.get('query') in ('@vk','@vk:help') else vk_groups(cmd) if name=='browser_slot_click' and cmd.get('service')=='vk' and cmd.get('element_id')=='@vk:sync' else vk_send(cmd) if name=="browser_slot_paste_text" and cmd.get("element_id","").startswith("@vk:send:") else run628(name,cmd)
                 try:discover46(name,cmd,data)
                 except Exception as exc:data["article_probe_error"]=type(exc).__name__
                 if data.get("ok") and cmd.get("service")=="vk" and name in ("browser_slot_read","browser_slot_find","browser_slot_type","browser_slot_paste_text"):

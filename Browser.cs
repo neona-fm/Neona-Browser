@@ -1,4 +1,4 @@
-// Neona Agent Browser Stage 6.3 - ONE WPF WINDOW, TEN persistent named WebView2 profiles.
+﻿// Neona Agent Browser Stage 6.3 - ONE WPF WINDOW, TEN persistent named WebView2 profiles.
 // Only http://127.0.0.1:PORT/neona-shell-test/{service}/{role}, no live accounts.
 // JSON line stdio protocol is internal to the test harness; NOT MCP or network exposed.
 // The accepted Python SQLite ShellController + Stage5 Broker owns agent permissions.
@@ -663,6 +663,10 @@ public sealed partial class NeonaCommunicationHost
                 refresh57.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));win57.Show();
             };
             moveBar.Children.Add(files57);
+            var emoji20261223=new NeonaButton617{Content=EmojiLabelV4(),Padding=new Thickness(6,4,6,4),ToolTip="ChatGPT: Noto 3D → Noto 2D → Windows. Если 3D недоступен, используется 2D."};
+            System.Windows.Automation.AutomationProperties.SetAutomationId(emoji20261223,"NeonaEmojiStyle");
+            emoji20261223.Click+=async (a,b)=>{if(OwnerUiAllowed())await RunUiWork(()=>ToggleEmoji20261223(emoji20261223));};
+            moveBar.Children.Add(emoji20261223);
             var find58=new NeonaButton617{Content="Вкладки · поиск",Padding=new Thickness(6,4,6,4)};
             find58.Click+=(a,b)=>Tabs58();moveBar.Children.Add(find58);
             var agent59=new TextBlock{Foreground=Brushes.LightSkyBlue,Margin=new Thickness(7,4,0,0)};
@@ -1086,7 +1090,9 @@ void Link623(string raw,bool ordinary=false){
                 if(u.Host=="chatgpt.com"&&(u.AbsolutePath.StartsWith("/c/")||u.AbsolutePath.StartsWith("/dots/")&&!DotMatch36(e.Uri)))e.Cancel=true;
             };
             c.SourceChanged+=(o,e)=>{if(!DotMatch36(c.Source)){Stop64();dotName620="";dotOpen620.Content=DotTitle620;}next620=DateTime.MinValue;};
-        c.NavigationCompleted+=async(o,e)=>{if(e.IsSuccess)await Name620();};
+        InstallEmojiRoutesV4(c);
+        c.DOMContentLoaded+=(o,e)=>{var pickerReady20261224=InstallEmojiPicker20261223(c);};
+        c.NavigationCompleted+=async(o,e)=>{if(e.IsSuccess){await Name620();await ApplyEmoji20261223(c);await InstallEmojiPicker20261223(c);}};
             c.ProcessFailed+=(o,e)=>{Stop64();Note64("Сбой вкладки Dot. Откройте её снова.");};
             if(!show)Hide64();
             c.Navigate(miraUrl64);
@@ -4965,6 +4971,8 @@ active.Nav619="loading";active.Error619=null;active.Http619=0;active.Evidence619
                 }
                 e.Cancel=false;
             };
+            if(active.OwnerPersistent)InstallEmojiRoutesV4(core);
+            core.DOMContentLoaded+=(o,e)=>{if(active.OwnerPersistent&&OwnerTabStillPresent(active)){var pickerReady20261224=InstallEmojiPicker20261223(core);}};
             core.DocumentTitleChanged+=(o,e)=>UpdateOwnerTitle(active);
             core.HistoryChanged+=(o,e)=>{if(SelectedOrdinaryTab()==active)RefreshNavigationButtons();};
             core.ContentLoading+=(o,e)=>{if(e.NavigationId==active.NavigationId)active.ErrorPage619=e.IsErrorPage;};
@@ -4994,6 +5002,8 @@ active.Nav619="loading";active.Error619=null;active.Http619=0;active.Evidence619
                     OwnerDiagnostic(e.IsSuccess?"owner_navigation_completed":"owner_navigation_failed");
                     if(active.LinkChild)OwnerDiagnostic(MoveSourceReason(active)??"popup_move_ready");
                 }
+                if(e.IsSuccess&&active.OwnerPersistent){var emojiWork20261223=ApplyEmoji20261223(core);}
+                if(e.IsSuccess&&active.OwnerPersistent){var pickerWork20261223=InstallEmojiPicker20261223(core);}
                 UpdateOwnerTitle(active);
                 if(SelectedOrdinaryTab()==active){ownerAddress.Text=active.Url;RenderWorkspaceTabs();RefreshNavigationButtons();}
             };

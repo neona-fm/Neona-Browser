@@ -1,0 +1,3 @@
+Noto Color Emoji (both distributed unmodified)
+Copyright 2022 Google Inc. (embedded font metadata)
+SIL Open Font License 1.1. See Noto-OFL-1.1.txt.

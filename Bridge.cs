@@ -1,4 +1,4 @@
-// Neona Browser real owner-launched MCP bridge (local same-user named pipe).
+﻿// Neona Browser real owner-launched MCP bridge (local same-user named pipe).
 // Only this WebView2 process owns tabs and WebView2 APIs. No OS input/focus.
 using System;
 using System.IO;
@@ -1534,6 +1534,119 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
  }
  return fail('unknown_article_action')
 })";
+        // VK: только выбранный профиль и идентификаторы открытой группы.
+    async Task<Dictionary<string,object>> Vk654(string id,string key,CoreWebView2 core,string cmd){
+        var url=core.Source;
+        if(core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,url))return BridgeError(id,"vk_profile_mismatch");
+        string script=@"(cmd=>{
+ let parts=cmd.split(':');const explicit=/^\d+$/.test(parts[1])?parts.splice(1,1)[0]:null;const [,op,pid,cid]=parts, fail=error=>({ok:false,error}), pause=ms=>new Promise(r=>setTimeout(r,ms));
+ const vis=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!='hidden';
+ const all=(root,sel)=>[...root.querySelectorAll(sel)].filter(vis);
+ const btn=(root,n)=>{let a=all(root,'button,[role=button],[role=menuitem],a').filter(e=>[e.innerText,e.title,e.ariaLabel].some(v=>v?.trim()===n));return a.length===1?a[0]:null};
+ if(!['vk.ru','vk.com'].includes(location.hostname))return fail('vk_required');
+ const anchors=all(document,'a[href]').filter(a=>a.origin===location.origin);
+ if(['groups','managed','more'].includes(op)){
+ const full=location.pathname==='/groups/my_admin';if(!full&&location.pathname!=='/groups')return fail('open_groups_first');
+ const clean=t=>(t||'').replace(/\s+/g,' ').trim();
+ const tab=all(document,'span,div,button,a,[role=tab]').filter(e=>/^Управляемые( \d+)?$/.test(clean(e.innerText))).pop();
+ const selected=tab?.closest('[aria-selected=true],[aria-checked=true],[data-selected=true]');
+ if(op==='managed'){if(full)return {ok:true,full};if(!tab)return fail('managed_tab_missing');tab.click();return {ok:true,verify:true}}
+ const items=anchors.filter(a=>a.ariaLabel&&clean(a.innerText).startsWith(clean(a.ariaLabel)+' ')&&/^\/[\w.]+$/.test(a.pathname)&&!a.innerText.includes('Подписаться'));
+ if(op==='more'){if(!full){let link=anchors.find(a=>a.pathname==='/groups/my_admin');if(!link)return fail('open_managed_first');link.click();return {ok:true}}if(!items.length)return fail('no_cards');items.at(-1).scrollIntoView({block:'start'});window.scrollTo(0,document.documentElement.scrollHeight);return {ok:true}}
+ return {ok:true,selected:full||!!selected,tab:tab?.parentElement.className,visibleOnly:true,path:location.pathname,links:items.map(a=>[a.pathname,clean(a.ariaLabel)]).slice(0,150),sample:anchors.filter(a=>a.ariaLabel&&a.innerText.includes('\n')).slice(0,3).map(a=>[a.pathname,a.ariaLabel,a.innerText.slice(0,60)])}}
+ if(!explicit)return fail('group_id_required');
+ const group=explicit,wall='-'+group+'_';
+ const management=anchors.filter(a=>a.innerText.trim()==='Управление').map(a=>a.pathname+a.search).filter(p=>!p.includes('token'));
+ const ids=[...new Set(all(document,'[data-post-id],[id^=post-]').map(e=>(e.dataset.postId||e.id).match(/^(?:post)?-(\d+)_/)?.[1]).filter(Boolean))];
+ const known=new RegExp('^/(?:club|public)'+group+'/?$','i').test(location.pathname);
+ const admin=management.some(p=>p.split('?')[0]===location.pathname+'/settings'||p.split('?')[0]===location.pathname||new RegExp('^/(club|public)'+group+'\\b').test(p));
+ const home=!location.search&&admin&&(ids[0]===group||known&&!ids.length);
+ const norm=t=>(t||'').replace(/\s+/g,' ').trim();
+ const desc=e=>{let p=e;for(let i=0;i<8&&p;i++,p=p.parentElement){let t=norm(p.innerText);if(t)return t.slice(0,130)}return ''};
+ if(home&&op==='nostory'){
+ let d=all(document,'[role=dialog]');if(d.length!==1||!btn(d[0],'Опубликовать'))return fail('preview_needed');
+ let changes=[];
+ for(let [label,want] of [['Опубликовать в истории',false]]){
+ let inputs=[...d[0].querySelectorAll('input[type=checkbox]')].filter(e=>desc(e).startsWith(label));
+ if(inputs.length!==1)return fail('switch_unknown');
+ if(inputs[0].checked!==want){inputs[0].click();changes.push(label)}}
+ return {ok:true,changes}}
+ // Чтение без изменения DOM. Сохраняем пустые строки и составные эмодзи.
+ const rich=root=>{
+ if(root.tagName==='TEXTAREA')return root.value;
+ if(!root.querySelector('img'))return root.innerText;
+ const walk=e=>{
+ if(e.nodeType===3)return e.nodeValue;
+ if(e.nodeType!==1||getComputedStyle(e).display==='none'||getComputedStyle(e).visibility==='hidden')return '';
+ if(e.tagName==='BR')return '\n';
+ if(e.tagName==='IMG'){
+ let v=[e.alt,e.dataset.emoji,e.ariaLabel,e.title].find(x=>x&&/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(x));
+ if(v)return v;
+ return /emoji/i.test(e.className+' '+e.src)?'\ufffd':''}
+ let s='',block=false;
+ for(const n of e.childNodes){
+ let b=n.nodeType===1&&/^(block|flex|grid|list-item)$/.test(getComputedStyle(n).display);
+ let t=walk(n);
+ if(!t&&!b)continue;
+ if((b||block)&&s&&!s.endsWith('\n'))s+='\n';
+ if(b&&t==='\n')s+='\n';else s+=t;
+ block=b}
+ return s};
+ return walk(root)};
+ const proof=d=>{
+ let a=[];
+ for(const e of all(d,'img,video,[style*=background]')){
+ if(e.closest('[contenteditable=true],button,[role=button]')&&e.closest('[contenteditable=true]'))continue;
+ if(/emoji|avatar|sticker/i.test(e.className+' '+(e.src||'')))continue;
+ let w=e.naturalWidth||e.videoWidth,h=e.naturalHeight||e.videoHeight,u=e.currentSrc||e.src;
+ if(!u){let m=getComputedStyle(e).backgroundImage.match(/^url\([""']?([^""')]+)/);if(!m)continue;u=m[1];let im=new Image();im.src=u;w=im.naturalWidth;h=im.naturalHeight}
+ if(!w||!h||Math.min(w,h)<60||Math.min(e.clientWidth,e.clientHeight)<45||e.complete===false)continue;
+ let hash=2166136261;for(let i=0;i<u.length;i++)hash=Math.imul(hash^u.charCodeAt(i),16777619);
+ a.push([hash>>>0,w,h,e.tagName])}
+ return a};
+ const usable=e=>vis(e)&&!e.closest('[aria-hidden=true],[inert]')&&!e.disabled&&e.ariaDisabled!=='true'&&getComputedStyle(e).pointerEvents!=='none'&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0;
+ const create=btn(document,'Создать');
+ const choices=all(document,'button,[role=button],[role=menuitem],[role=option],a').filter(e=>usable(e)&&[e.innerText,e.ariaLabel,e.title].some(t=>t?.trim()==='Пост')&&!e.closest('[data-post-id],[id^=post-]'));
+ const scoped=choices.filter(e=>e.closest('[role=menu],[role=listbox],[data-popper-placement],[class*=Popover],[class*=Dropdown]')||create?.getAttribute('aria-controls')&&document.getElementById(create.getAttribute('aria-controls'))?.contains(e));
+ const choice=scoped.length===1?scoped[0]:choices.length===1?choices[0]:null;
+ const forms=all(document,'[role=dialog]').filter(e=>!e.closest('[aria-hidden=true],[inert]')&&e.innerText.trim()&&e.getBoundingClientRect().width>100&&e.getBoundingClientRect().height>100);
+ const form=forms.length===1?forms[0]:null;
+ const ed=form?all(form,'[contenteditable=true],textarea').filter(e=>usable(e)&&!e.readOnly):[];
+ const ready=ed.length===1&&form.innerText.includes('Далее')&&!!form.querySelector('input[type=file], [contenteditable=true]');
+ const opening={create:!!usable(create),expanded:create?.ariaExpanded,choices:choices.length,scoped:scoped.length,choice:!!choice,forms:forms.length,editors:ed.length,ready,focused:ready&&ed[0].contains(document.activeElement)};
+ if(op==='focus'&&home){if(!ready||rich(ed[0]).trim())return fail('empty_form_required');ed[0].focus({preventScroll:true});return {ok:true,step:'focus_requested'}}
+ if(op==='state'){
+ const ds=forms,d=form;
+ return {ok:true,opening,home,admin,ids:ids.slice(0,3),management:management.map(p=>p.split('?')[0]),dialogs:ds.length,editor:d?all(d,'[contenteditable=true],textarea').map(e=>[e.getAttribute('aria-label'),e.getAttribute('placeholder'),rich(e).trim().slice(0,4000)]):[],preview:d?rich(d).slice(0,8000):'',attachments:d?proof(d):[],busy:!!d&&!!all(d,'progress,[role=progressbar],[aria-busy=true]').filter(e=>e.getAttribute('aria-valuenow')!=='100').length,options:d?all(d,'input,[role=switch],[role=checkbox]').map(e=>[e.type,e.checked,e.ariaChecked,desc(e)]):[],media:d?all(d,'video,img,[style*=background-image]').map(e=>[e.tagName,e.clientWidth,e.clientHeight]).slice(0,15):[]}}
+ const detail=!!pid&&(location.pathname==='/wall'+wall+pid||new URLSearchParams(location.search).get('w')==='wall'+wall+pid);if(!home&&!(detail&&(known||location.pathname==='/wall'+wall+pid||admin)&&['comments','inspect'].includes(op)))return fail('wrong_group');
+ const post=()=>detail&&all(document,'[role=dialog][aria-label=Пост]').length===1?all(document,'[role=dialog][aria-label=Пост]')[0]:document.querySelector('[data-post-id=""'+wall+pid+'""],[id=""post'+wall+pid+'""]');
+ const replies=()=>all(document,'[id^=""reply-'+group+'_""],[data-comment-id]').filter(e=>post()?.contains(e));
+ const rid=e=>(e.dataset.commentId||e.id).match(/(\d+)$/)?.[1];
+ if(op==='comments')return post()?{ok:true,visibleOnly:true,restricted:post().innerText.includes('ограничил возможность комментирования')?true:null,comments:replies().map(e=>({id:rid(e),text:e.innerText.slice(0,3000)})).slice(0,100)}:fail('post_not_loaded');
+ if(op==='post'&&home){let b=choice;if(!b||ready)return fail('post_choice_missing');b.click();return {ok:true,step:'check_editor'}}
+ if(op==='compose'&&home){
+ if(all(document,'[role=dialog]').some(e=>e.innerText.trim()&&e.getBoundingClientRect().width>100&&e.getBoundingClientRect().height>100&&e.getAttribute('aria-hidden')!=='true'))return fail('dialog_open');
+ let b=create;if(!usable(b))return fail('create_missing');b.click();return {ok:true,step:""choose_post""};
+ }
+ if(op==='publish'&&home){
+ let ds=all(document,'[role=dialog]');if(ds.length!==1)return fail('editor_required');
+ let b=btn(ds[0],'Опубликовать');if(!b||b.disabled||b.ariaDisabled==='true')return fail('preview_required');
+ b.click();return {ok:true,step:'submitted_verify_posts',verified:false};}
+ if(op==='inspect'&&pid&&post())return {ok:true,controls:all(post(),'button,[role=button],[contenteditable=true],textarea,[data-comment-id],[id^=reply]').map(e=>[e.tagName,e.id,e.ariaLabel,e.title,e.className?.toString().slice(0,55),e.innerText.slice(0,40)]).slice(-32)};
+ if(!pid||!post()||!vis(post()))return fail('post_not_visible');
+ let root=post();if(cid){let rows=replies().filter(e=>rid(e)===cid&&root.contains(e));if(rows.length!==1)return fail('comment_not_unique');root=rows[0]}
+ const label={pin:'Закрепить',delete:'Удалить запись',remove:'Удалить комментарий'}[op];if(!label)return fail('unknown_command');
+ let b=btn(root,'Действия')||btn(root,'Ещё');if(!b)return fail('menu_not_unique');
+ const menus=all(document,'[role=menu]');
+ if(menus.length){if(menus.length!==1||!menus[0].id||b.getAttribute('aria-controls')!==menus[0].id)return fail('verify_menu_target');
+ let action=btn(menus[0],label)||(op!=='pin'&&btn(menus[0],'Удалить'));if(!action)return fail('action_missing');action.click();return {ok:true,step:'verify_or_confirm',verified:false}}b.scrollIntoView({block:'center'});b.click();return {ok:true,step:'menu_requested_verify_target',verified:false};
+ })("+json.Serialize(cmd)+")";
+        var raw=await core.ExecuteScriptAsync(script);
+        if(core.Source!=url)return BridgeError(id,"vk_navigation_verify");
+        var result=json.Deserialize<Dictionary<string,object>>(raw);
+        if(result==null)return BridgeError(id,"vk_no_result");
+        result["id"]=id;result["slot_id"]=key;return result;
+    }
     async Task<Dictionary<string,object>> Article36(string id,string key,CoreWebView2 core,string op,string value=null,string eid=null){
       string url=core.Source,step=op;
       if(!key.StartsWith("telegram:")||core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,url))return BridgeError(id,"article_profile_mismatch");
@@ -1636,7 +1749,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         if(query=="@visual.screenshot")return await BridgeSlotCaptureVisual(id,key);
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
-        if(key.StartsWith("telegram:")&&query!=null&&System.Text.RegularExpressions.Regex.IsMatch(query,@"^@article(:page:[0-9]{1,6}|:message:[0-9]{1,22}(:[0-9]{1,7})?)?$"))return await Article36(id,key,core,query=="@article"?"state":query.Substring(9));
+        if(key.StartsWith("vk:")&&query!=null&&System.Text.RegularExpressions.Regex.IsMatch(query,@"^@vk:(?:groups|[1-9][0-9]{0,15}:(?:state|(?:inspect|comments):[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,query);if(key.StartsWith("telegram:")&&query!=null&&System.Text.RegularExpressions.Regex.IsMatch(query,@"^@article(:page:[0-9]{1,6}|:message:[0-9]{1,22}(:[0-9]{1,7})?)?$"))return await Article36(id,key,core,query=="@article"?"state":query.Substring(9));
           string original=core.Source;
         bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
         using(var surface=new BridgeSlotSurface(frames[key],temporary))
@@ -1761,7 +1874,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         if(String.IsNullOrWhiteSpace(elementId)||elementId.Length>100)return BridgeError(id,"invalid_element");
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
-        if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
+        if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:(?:managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:pin|delete):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,elementId);if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
           if(key.StartsWith("instagram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?$")){
  var target="https://www.instagram.com/"+new Uri(elementId).AbsolutePath.Trim('/')+"/";
  if(!WorkingUrlAllowed(key,target)||core.Profile.ProfileName!=key.Replace(':','-'))return BridgeError(id,"profile_mismatch");
@@ -2111,7 +2224,12 @@ string script=@"(()=>{
                "a.sort((x,y)=>rate(y)-rate(x));const n=a.find(x=>!x.disabled&&(media?x.multiple:true)&&("+paths.Count+"===1||x.multiple))||a.find(x=>!x.disabled&&("+paths.Count+"===1||x.multiple));"+
                "if(!n&&"+(wa70?"true":"false")+")return {found:true,menu:true};if(!n)return {found:false,inputs:a.length};n.setAttribute('data-neona-upload-node',"+json.Serialize(markerId)+");window.__neonaMcpUploadInput=n;"+
                "return {found:true,accept:n.accept||'',multiple:n.multiple,inputs:a.length};})()";
-            Dictionary<string,object> pick=null;
+            string originalPick654=pickJs;if(key.StartsWith("vk:")&&media){
+  string kind=paths[0].EndsWith(".mp4",StringComparison.OrdinalIgnoreCase)?"video":"image";
+  pickJs="(()=>{const ds=[...document.querySelectorAll('[role=dialog]')].filter(d=>d.getClientRects().length&&d.querySelector('[contenteditable=true],textarea')&&d.innerText.includes('Далее'));if(!ds.length)return null;if(ds.length!==1)return {found:false};const kind='"+kind+"';const a=[...ds[0].querySelectorAll('input[type=file]:not(:disabled)')].filter(e=>!e.accept||e.accept.includes(kind)||e.accept.includes('*/*')||(kind==='image'&&/png|jpe?g/i.test(e.accept))||(kind==='video'&&/mp4/i.test(e.accept)));const score=e=>(e.accept.includes(kind)?10:0)+(e.closest('label')?.innerText.includes('Загрузить')?3:0)+(e.multiple?1:0);a.sort((x,y)=>score(y)-score(x));let n=a.find(e=>e.multiple||"+paths.Count+"===1);if(!n)return {found:false};n.setAttribute('data-neona-upload-node',"+json.Serialize(markerId)+");window.__neonaMcpUploadInput=n;return {found:true,accept:n.accept,multiple:n.multiple,inputs:a.length}})()";
+  if(await core.ExecuteScriptAsync("!![...document.querySelectorAll('[role=dialog]')].find(d=>d.getClientRects().length&&d.querySelector('[contenteditable=true],textarea')&&d.innerText.includes('Далее'))")!="true")pickJs=originalPick654;
+}
+Dictionary<string,object> pick=null;
             try{pick=json.Deserialize<Dictionary<string,object>>(await core.ExecuteScriptAsync(pickJs));}
             catch{return BridgeError(id,"upload_input_selection_failed");}
             if(pick==null||!pick.ContainsKey("found")||!(pick["found"] is bool)||(bool)pick["found"]==false)

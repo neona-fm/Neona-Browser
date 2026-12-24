@@ -13,3 +13,7 @@ __pycache__/
 *.key
 *.pem
 *.lnk
+EmojiAssets/*.ttf
+Neona-EmojiAssets-*.zip
+emoji-assets-*/
+__pycache__/

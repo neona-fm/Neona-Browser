@@ -30,3 +30,9 @@ OpenAI tunnel-client v0.0.23 (Apache 2.0) see tunnel/LICENSE, NOTICE and SBOM.
 Vosk Russian small model 0.22 (Apache 2.0) https://alphacephei.com/vosk/models
 Python license in runtime. Python package notices in runtime/Lib/site-packages.
 Microsoft WebView2 SDK 1.0.1774.30 see WebView2-LICENSE.txt and WebView2-NOTICE.txt.
+
+Noto Emoji assets (неизменённые; SIL OFL 1.1, LICENSES):
+d5934469c144a951d26be9ae7173a702a6231418e18bfb395fbda3683891838c  EmojiAssets/Noto-3D-watch.ttf
+2c7ede2f5438f9c1da098778bd681535933a345334008bb03fc51119f6b1cd72  EmojiAssets/NotoColorEmoji_WindowsCompatible-2.057.ttf
+https://github.com/googlefonts/noto-emoji
+Unicode Emoji 18.0 / CLDR 49 data — Unicode License V3, LICENSES.
