@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.7"
+VERSION="1.1.8"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -281,7 +281,7 @@ def vk_groups(cmd):
         if not call("click",element_id="@vk:more").get("ok"):return fail4("scroll_failed")
         time.sleep(1.7)
     return dict(ok=True,count=len(seen),groups=list(seen.items()),role_verified=False,compare_with_vk_total=True)
-VK_HELP=dict(ok=True,version="1.1.7",read_only=True,
+VK_HELP=dict(ok=True,version="1.1.8",read_only=True,
     find="browser_slot_find @vk:GROUP_ID:state — home, admin, dialogs, editor, attachments, busy. @vk:GROUP_ID:comments:POST_ID. @vk:groups — список; @vk:managed / @vk:sync — управляемые.",
     send="Открыть сообщество, проверить home/admin и dialogs=0. browser_slot_paste_text element_id=@vk:send:GROUP_ID, text — JSON строкой.",
     params={"text":"1–3900 символов","paths":["один абсолютный путь Windows PNG/JPG/MP4 или пустой список"],"publish":False},
@@ -446,6 +446,9 @@ def vk_send(cmd):
     except Exception:return dict(ok=False,error=reason or "vk_"+stage+"_failed",error_code=reason or "VK_"+stage.upper(),step=stage,opening=trace,upload=info,submission_uncertain=sent)
     finally:_vk_lock.release()
 
+TG_HELP=dict(ok=True,read_only=True,flow="Открой нужный канал, прикрепи один PNG/JPG штатным browser_slot_file_upload; проверь фото и весь текст. Вызови browser_slot_find @tg:state, browser_slot_click @tg:calendar; сверяй свежие controls/time и подтверждай только @tg:confirm:id при явно выбранной дате/времени. @tg:queue — открытие отложенных (click); @tg:state и @article:message:ID — проверка записи. Редактирование отложки: @article:context:ID, найти точный пункт Изменить (не Редактировать, не Изменить время), проверить активный редактор и заголовок Редактирование, вставить полный текст, выбрать кнопку Изменить tag=button (не attach-menu-button), сверить тот же ID и время. Не нажимай обычную отправку и не повторяй неизвестную отправку.",guard="Только выбранный Telegram профиль, фоновые CDP действия, без ОС мыши/клавиатуры.")
+TOOLS['browser_slot_find']['description']+=" Telegram обычная отложка: @tg:help, @tg:state."
+TOOLS['browser_slot_click']['description']+=" Telegram обычные посты: @tg:calendar opens native schedule; use fresh @tg:pick/confirm IDs and verify date/time, then @tg:queue. Never immediate send."
 def prepare4(name,args):
     if name not in ("browser_page","browser_action","browser_diagnostics"):
         if not isinstance(args,dict):raise ValueError()
@@ -839,7 +842,7 @@ def normalized_args(name,args):
     if name=="browser_slot_find" and len(args["query"])>200:
         raise ValueError("Invalid query")
     if name in ("browser_slot_click","browser_slot_type"):
-        if not (name=="browser_slot_click" and args["service"]=="telegram" and re.fullmatch(r"@article:(?:(?:context|delete):[0-9]{1,22}|attach|new|schedule|calendar|queue|caret:[0-9]{1,4}(?::[0-9]{1,6})?|pick:[0-9a-f]{12}|confirm:[0-9a-f]{12})",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"(?:@enter:neona-[a-f0-9]{10}-[0-9]+|@vk:(?:sync|managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:delete|pin):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15})))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
+        if not (name=="browser_slot_click" and args["service"]=="telegram" and re.fullmatch(r"(?:@article:(?:(?:context|delete):[0-9]{1,22}|attach|new|schedule|calendar|queue|caret:[0-9]{1,4}(?::[0-9]{1,6})?|pick:[0-9a-f]{12}|confirm:[0-9a-f]{12})|@tg:(?:calendar|queue|(?:pick|confirm):[0-9a-f]{12}))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"(?:@enter:neona-[a-f0-9]{10}-[0-9]+|@vk:(?:sync|managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:delete|pin):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15})))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
             raise ValueError("Invalid element")
     if name=="browser_slot_type" and len(args["text"])>4000:
         raise ValueError("Invalid text")
@@ -994,7 +997,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError,TypeError):
                 return error(-32602,"Invalid arguments")
             try:
-                data=dict(VK_HELP) if name=='browser_slot_find' and cmd.get('service')=='vk' and cmd.get('query') in ('@vk','@vk:help') else vk_groups(cmd) if name=='browser_slot_click' and cmd.get('service')=='vk' and cmd.get('element_id')=='@vk:sync' else vk_send(cmd) if name=="browser_slot_paste_text" and cmd.get("element_id","").startswith("@vk:send:") else run628(name,cmd)
+                data=dict(TG_HELP) if name=="browser_slot_find" and cmd.get("service")=="telegram" and cmd.get("query")=="@tg:help" else dict(VK_HELP) if name=='browser_slot_find' and cmd.get('service')=='vk' and cmd.get('query') in ('@vk','@vk:help') else vk_groups(cmd) if name=='browser_slot_click' and cmd.get('service')=='vk' and cmd.get('element_id')=='@vk:sync' else vk_send(cmd) if name=="browser_slot_paste_text" and cmd.get("element_id","").startswith("@vk:send:") else run628(name,cmd)
                 try:discover46(name,cmd,data)
                 except Exception as exc:data["article_probe_error"]=type(exc).__name__
                 if data.get("ok") and cmd.get("service")=="vk" and name in ("browser_slot_read","browser_slot_find","browser_slot_type","browser_slot_paste_text"):

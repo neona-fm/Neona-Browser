@@ -1647,13 +1647,13 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         if(result==null)return BridgeError(id,"vk_no_result");
         result["id"]=id;result["slot_id"]=key;return result;
     }
-    async Task<Dictionary<string,object>> Article36(string id,string key,CoreWebView2 core,string op,string value=null,string eid=null){
+    async Task<Dictionary<string,object>> Article36(string id,string key,CoreWebView2 core,string op,string value=null,string eid=null,bool normal=false){
       string url=core.Source,step=op;
       if(!key.StartsWith("telegram:")||core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,url))return BridgeError(id,"article_profile_mismatch");
       Func<string,Task<Dictionary<string,object>>> run=async action=>{
         step=action;
         if(core.Source!=url)throw new InvalidOperationException("slot_changed");
-        var raw=await core.ExecuteScriptAsync(ArticleJs36+"("+json.Serialize(new{op=action,value,eid})+")");
+        var raw=await core.ExecuteScriptAsync((normal?TgNormalJs660:ArticleJs36)+"("+json.Serialize(new{op=action,value,eid})+")");
         var r=json.Deserialize<Dictionary<string,object>>(raw);
         if(r==null)throw new InvalidOperationException("script_no_result");
         r["id"]=id;r["slot_id"]=key;return r;
@@ -1749,6 +1749,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         if(query=="@visual.screenshot")return await BridgeSlotCaptureVisual(id,key);
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
+        if(key.StartsWith("telegram:")&&query=="@tg:state")return await Article36(id,key,core,"state",normal:true);
         if(key.StartsWith("vk:")&&query!=null&&System.Text.RegularExpressions.Regex.IsMatch(query,@"^@vk:(?:groups|[1-9][0-9]{0,15}:(?:state|(?:inspect|comments):[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,query);if(key.StartsWith("telegram:")&&query!=null&&System.Text.RegularExpressions.Regex.IsMatch(query,@"^@article(:page:[0-9]{1,6}|:message:[0-9]{1,22}(:[0-9]{1,7})?)?$"))return await Article36(id,key,core,query=="@article"?"state":query.Substring(9));
           string original=core.Source;
         bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
@@ -1874,6 +1875,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         if(String.IsNullOrWhiteSpace(elementId)||elementId.Length>100)return BridgeError(id,"invalid_element");
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
+        if(key.StartsWith("telegram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@tg:(?:calendar|queue|(?:pick|confirm):[0-9a-f]{12})$"))return await Article36(id,key,core,elementId.Substring(4),normal:true);
         if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:(?:managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:pin|delete):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,elementId);if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
           if(key.StartsWith("instagram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?$")){
  var target="https://www.instagram.com/"+new Uri(elementId).AbsolutePath.Trim('/')+"/";
@@ -2194,6 +2196,11 @@ string script=@"(()=>{
               var bytes=new byte[12];using(var f=File.OpenRead(paths[0]))f.Read(bytes,0,12);
               if(!(bytes[0]==255&&bytes[1]==216&&bytes[2]==255)&&!(bytes[0]==137&&bytes[1]==80&&bytes[2]==78&&bytes[3]==71)&&!(bytes[0]==82&&bytes[8]==87&&bytes[9]==69&&bytes[10]==66&&bytes[11]==80))return BridgeError(id,"article_image_required");
               return await Article36(id,key,core,"upload",paths[0]);
+          }
+          if(key.StartsWith("telegram:")&&!inspectOnly&&paths.Count==1&&new[]{".png",".jpg",".jpeg",".webp"}.Contains(Path.GetExtension(paths[0]).ToLowerInvariant())){
+              var bytes=new byte[12];using(var f=File.OpenRead(paths[0]))f.Read(bytes,0,12);
+              if(!(bytes[0]==255&&bytes[1]==216&&bytes[2]==255)&&!(bytes[0]==137&&bytes[1]==80&&bytes[2]==78&&bytes[3]==71)&&!(bytes[0]==82&&bytes[8]==87&&bytes[9]==69&&bytes[10]==66&&bytes[11]==80))return BridgeError(id,"telegram_image_required");
+              return await Article36(id,key,core,"upload",paths[0],normal:true);
           }
           string initialUrl=core.Source;
         bool hidden=selected!=key||frames[key].Visibility!=Visibility.Visible;

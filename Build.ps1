@@ -1,10 +1,11 @@
-﻿$ErrorActionPreference='Stop'
+$ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $src=Join-Path $root 'Browser.cs'
 $bridge=Join-Path $root 'Bridge.cs'
 $extra=Join-Path $root 'LocalVerification28Final.cs'
 $regular=Join-Path $root 'Regular619.cs'
 $emoji=Join-Path $root 'EmojiPicker.cs'
+$tg=Join-Path $root 'TelegramNormal.cs'
 # GitHub source checkouts omit the two large font binaries. Fetch the exact published asset only if needed.
 $emojiAssets=Join-Path $root 'EmojiAssets'
 $emojiNames=@('Noto-3D-watch.ttf','NotoColorEmoji_WindowsCompatible-2.057.ttf')
@@ -33,7 +34,7 @@ $receipt=Join-Path $build 'result.json'
 $o=[ordered]@{success=$false;exe=$exe;compile_exit=$null;browser_untouched=$true}
 function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 try{
- foreach($p in @($src,$bridge,$extra,$regular,$emoji,(Join-Path $root "Tunnel.cs"))){if(!(Test-Path -LiteralPath $p -PathType Leaf)){throw "Missing source: $p"}}
+ foreach($p in @($src,$bridge,$extra,$regular,$emoji,$tg,(Join-Path $root "Tunnel.cs"))){if(!(Test-Path -LiteralPath $p -PathType Leaf)){throw "Missing source: $p"}}
  if(Test-Path -LiteralPath $build){throw "Existing build directory, refusing overwrite"}
  [void][IO.Directory]::CreateDirectory($build)
  foreach($n in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','WebView2Loader.dll')){Copy-Item -LiteralPath (Join-Path $deps $n) -Destination (Join-Path $build $n)}
@@ -45,7 +46,7 @@ try{
  $refs=@((Join-Path $build 'Microsoft.Web.WebView2.Core.dll'),(Join-Path $build 'Microsoft.Web.WebView2.Wpf.dll'),(Join-Path $fw 'mscorlib.dll'),(Join-Path $fw 'System.dll'),(Join-Path $fw 'System.Windows.Forms.dll'),(Join-Path $fw 'System.Security.dll'),(Join-Path $fw 'System.Core.dll'),(Join-Path $fw 'System.Drawing.dll'),(Join-Path $fw 'System.Xaml.dll'),(Join-Path $fw 'System.Web.Extensions.dll'),(Join-Path $fw 'WPF\PresentationFramework.dll'),(Join-Path $fw 'WPF\PresentationCore.dll'),(Join-Path $fw 'WPF\WindowsBase.dll'))
  $args2=@('/noconfig','/nostdlib+','/target:winexe',('/resource:'+(Join-Path $root 'Brand625.png')+',Brand625.png'),('/win32icon:'+(Join-Path $root 'Neona624.ico')),'/platform:x64',('/out:'+$exe))
  foreach($ref in $refs){if(!(Test-Path -LiteralPath $ref -PathType Leaf)){throw "Missing compiler reference: $ref"};$args2+=('/reference:'+$ref)}
- $args2+=@($src,$bridge,$extra,$regular,$emoji,(Join-Path $root "Tunnel.cs"))
+ $args2+=@($src,$bridge,$extra,$regular,$emoji,$tg,(Join-Path $root "Tunnel.cs"))
  $ErrorActionPreference='Continue'
  $compilerOutput=@(& $csc @args2 2>&1)
  $rc=$LASTEXITCODE
