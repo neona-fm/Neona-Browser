@@ -604,6 +604,292 @@ if(new Uri(tab.View.CoreWebView2.Source).Host=="webconsole.timeweb.ru")result["c
     // Медиа в текущем слоте. Номер действует до следующего запроса списка.
     bool paused57;
     readonly Dictionary<string,string> media57=new Dictionary<string,string>();
+    // Вложения конкретной карточки VK. Отдельная область ссылок для каждого слота.
+    readonly string scope664="__vk664"+Guid.NewGuid().ToString("N");
+    async Task<Dictionary<string,object>> Scoped664(string id,string key,string query){
+        WebView2 v;CoreWebView2 core;
+        if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out v,out core))return BridgeError(id,"slot_not_open");
+        var url=core.Source;
+        using(var surface=new BridgeSlotSurface(frames[key],selected!=key||frames[key].Visibility!=Visibility.Visible)){
+            if(!key.StartsWith("vk:")||core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,url)||paused57||
+               !System.Text.RegularExpressions.Regex.IsMatch(query,@"^@vk:(?:post-media(?::-?[1-9][0-9]{0,15}_[1-9][0-9]{0,15})?|post-file:-?[1-9][0-9]{0,15}_[1-9][0-9]{0,15}:[a-f0-9]{32})\z"))return BridgeError(id,"scoped_media_unverified");
+            string tmp="__vkfile"+Guid.NewGuid().ToString("N");
+            string script=@"(async()=>{
+const [_,op,pid,ref]=QUERY.split(':'),key=STORE,tmp=TEMP;
+const bad=reason=>({error:'scoped_media_unverified',reason,post_id:pid||null,count:null});
+if(!['vk.ru','vk.com'].includes(location.hostname)||document.querySelector('input[type=password]'))return bad('page');
+const selector='[data-post-id],[data-suggested-post-id],[id^=post],[id^=suggest],article,[data-testid=post]';
+const deny='[role=menu],nav,aside,header,[data-ad-id],[data-comment-id],[id^=reply],[class*=wall_reply],[class*=Avatar],[class*=Recommend],[class*=Vertical],[class*=Comment],[class*=Repost],[class*=CopyPost],[class*=PostHeader],[class*=PostFooter],[class*=LinkPreview],[class*=Advertising],[data-testid*=recommend],[data-testid*=advert]';
+const visible=e=>e.isConnected&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[aria-hidden=true]');
+const direct=e=>[e.dataset.postId,e.dataset.suggestedPostId,(e.id.match(/^(?:post|suggest_?)(-?\d+_\d+)$/)||[])[1]].filter(x=>/^-?[1-9]\d*_[1-9]\d*$/.test(x));
+const idsFor=e=>{
+ let ids=new Set(direct(e));
+ if(ids.size)return ids;
+ // Same bounded candidate family as @posts; unlike @posts, require a unique
+ // same-origin permalink that belongs to this card rather than a nested card.
+ for(const a of e.querySelectorAll('a[href*=""/wall""]')){
+  let m=a.pathname.match(/^\/wall(-?\d+_\d+)$/);
+  if(m&&a.origin===location.origin&&a.closest(selector)===e&&!a.closest('[data-comment-id],[id^=reply]'))ids.add(m[1]);
+ }
+ return ids;
+};
+const roots=()=>{
+ const byId=new Map();
+ for(const e of document.querySelectorAll(selector)){
+  if(!visible(e)||e.closest(deny))continue;
+  const ids=idsFor(e);if(ids.size!==1)continue;
+  const id=[...ids][0];if(!byId.has(id))byId.set(id,[]);byId.get(id).push(e);
+ }
+ // Same record may have nested wrappers with its ID; retain the outer record
+ // only when the wrappers are one containment chain, never separate matches.
+ for(const [id,nodes] of byId){
+  const distinct=[...new Set(nodes)],outer=distinct.filter(x=>!distinct.some(y=>y!==x&&y.contains(x)));
+  if(outer.length===1&&distinct.every(x=>outer[0].contains(x)))byId.set(id,outer);
+  else byId.set(id,distinct);
+ }
+ return byId;
+};
+const diagnostics=()=>[...document.querySelectorAll(selector)].slice(0,40).map(e=>({tag:e.tagName,id:direct(e),link_ids:[...idsFor(e)],visible:!!visible(e),excluded:!!e.closest(deny)}));
+const kind=e=>e.matches('[data-suggested-post-id],[id^=suggest]')||/предложен|опубликовать/i.test(e.innerText)&&/отклонить|предложен/i.test(e.innerText)||/suggest/i.test(location.pathname+location.search)?'suggested':'wall';
+const all=roots();
+if(!pid){let posts=[...all].filter(([id,a])=>a.length===1).slice(0,60).map(([post_id,[e]])=>({post_id,status:kind(e),text:e.innerText.slice(0,180)}));return posts.length?{posts}:{...bad('no_stable_post_ids'),candidates:diagnostics()}}
+const matches=all.get(pid)||[];
+if(matches.length!==1)return {...bad('missing_or_ambiguous_post'),candidates:diagnostics()};
+const root=matches[0],status=kind(root),page=location.href;
+const belongs=e=>{for(let p=e;p&&p!==root;p=p.parentElement){
+ if(p.matches(deny))return false;
+ if(p.matches(selector)){let ids=idsFor(p);if(ids.size&&!(ids.size===1&&ids.has(pid)))return false;if(!ids.size&&p.matches('article,[data-testid=post],[data-post-id],[data-suggested-post-id]'))return false}}
+ return root.contains(e)};
+const block='[data-testid*=attachment i],[class*=Attachment],[class*=PhotoGrid],[class*=MediaGrid],[class*=PostMedia],[class*=PostPhoto],[class*=page_post_sized_thumbs],[class*=wall_text],[class*=page_post_thumb],[class*=PostBody]';
+const src=e=>e.currentSrc||e.src||'';
+const identity=e=>{
+ let a=e.closest('a[href]'),m=a&&a.href.startsWith('https://')&&['vk.ru','vk.com'].includes(a.hostname)&&((a.pathname+' '+(a.searchParams?.get('z')||new URL(a.href).searchParams.get('z')||'')).match(/(?:^\/| )(photo|video|clip|audio)(-?\d+_\d+)(?:$|[ /?])/));
+ let p=e.closest('[data-photo-id],[data-video-id]'),d=p&&(p.dataset.photoId||p.dataset.videoId);
+ if(m)return m[1]+m[2];
+ if(d&&/^-?\d+_\d+$/.test(d))return (p.dataset.photoId?'photo':'video')+d;
+ return null};
+// The carousel exposes stable photo IDs even before hidden slides load.
+// Count the exact cards only when the visible N/M indicator agrees with the unique IDs.
+const carouselSizes=()=>[...root.querySelectorAll('span,div')].filter(e=>belongs(e)&&!e.children.length&&visible(e)&&/^\d{1,2}\/\d{1,2}$/.test((e.innerText||'').trim())).map(e=>Number((e.innerText||'').trim().split('/')[1]));
+const knownPhotos=()=>new Set([...root.querySelectorAll('img')].filter(belongs).map(identity).filter(x=>x&&x.startsWith('photo')));
+const provenCarousel=()=>{let ns=carouselSizes(),ids=knownPhotos();return ns.length===1&&ns[0]>=2&&ns[0]<=20&&ids.size===ns[0]?ns[0]:0};
+const photoProof=new Map();
+if(provenCarousel()){
+ const jobs=[...root.querySelectorAll('img')].filter(e=>belongs(e)&&identity(e)?.startsWith('photo')&&(!e.complete||!e.naturalWidth));
+ await Promise.all(jobs.map(async e=>{
+  const id=identity(e);let url=src(e);
+  if(!/^https:\/\//.test(url))return;
+  if(!e.complete)e.loading='eager';
+  const probe=new Image();probe.loading='eager';probe.referrerPolicy=e.referrerPolicy||'no-referrer';
+  await new Promise(resolve=>{let done=false;const end=()=>{if(done)return;done=true;clearTimeout(timer);probe.onload=null;probe.onerror=null;if(probe.naturalWidth&&probe.naturalHeight&&belongs(e)&&identity(e)===id&&src(e)===url)photoProof.set(e,{url,id,width:probe.naturalWidth,height:probe.naturalHeight});resolve()};const timer=setTimeout(end,3500);probe.onload=end;probe.onerror=end;probe.src=url});
+ }));
+}
+const scan=()=>{
+ if(location.href!==page||!visible(root)||kind(root)!==status)return null;
+ let r=roots().get(pid);if(!r||r.length!==1||r[0]!==root)return null;
+ if([...root.querySelectorAll('[aria-busy=true],[role=progressbar],[class*=Skeleton],[class*=skeleton],[class*=ShowMorePhotos]')].some(e=>belongs(e)&&visible(e)))return null;
+ let list=new Map(),carousel=provenCarousel();
+ for(let e of root.querySelectorAll('img,video,audio')){
+ if(!belongs(e)||/avatar|emoji|icon|sticker|обложка пункта меню/i.test([e.className,e.alt,e.ariaLabel].join(' ')))continue;
+ let id=identity(e),box=e.closest(block);
+ if(!id&&(!box||!root.contains(box))) {
+ if(e.tagName!=='IMG'||Math.max(e.clientWidth,e.clientHeight)>95)return null;
+ continue}
+ if(!id&&e.closest('a[href]'))return null;
+ let url=src(e),type=e.tagName==='IMG'?'photo':e.tagName.toLowerCase();
+ if(type==='photo'&&id&&!id.startsWith('photo')){if(!root.querySelector('video,audio'))return null;continue}
+ let urlOK=!!url&&/^https:\/\//.test(url)&&!(e.dataset.src&&e.dataset.src!==url&&!e.currentSrc);
+ let w=e.naturalWidth||e.videoWidth||0,h=e.naturalHeight||e.videoHeight||0,proof=photoProof.get(e);
+ if(type==='photo'&&(!e.complete||!w||!h)&&proof&&proof.id===id&&proof.url===url){w=proof.width;h=proof.height}
+ let available=urlOK&&(type!=='photo'||((e.complete||!!proof)&&w>0&&h>0&&!(e.dataset.src&&e.dataset.src!==url&&w<=64)));
+ if(!available&&!(carousel&&type==='photo'&&id&&id.startsWith('photo')))return null;
+ if(!id&&(type!=='photo'||Math.min(w,h)<90||!visible(e)))return null;
+ if(!id)id='src:'+url;
+ let old=list.get(id);
+ if(old&&old.type!==type)return null;
+ if(!old||old.width*old.height<w*h||!old.available&&available)list.set(id,{id,e,url,type,width:available?w:0,height:available?h:0,available:!!available})}
+ for(let a of root.querySelectorAll('a[href*=""/photo""],a[href*=""/video""],a[href*=""/clip""],[data-photo-id],[data-video-id]')){
+ if(!belongs(a))continue;
+ let id=identity(a);if(id&&!list.has(id))return null}
+ if([...root.querySelectorAll('[style*=background-image],[data-testid*=document_attachment],[class*=DocAttachment]')].some(e=>belongs(e)&&e.closest(block)&&!e.querySelector('img,video')&&!list.has(identity(e))&&Math.min(e.clientWidth,e.clientHeight)>60))return null;
+ let counts=[root,...root.querySelectorAll('[data-attachments-count],[data-attachment-count]')].filter(belongs).map(e=>e.dataset.attachmentsCount??e.dataset.attachmentCount).filter(v=>v!=null);
+ if(counts.some(v=>Number(v)!==list.size)||!list.size&&!counts.includes('0'))return null;
+ if([...root.querySelectorAll('[aria-setsize]')].some(e=>belongs(e)&&e.closest(block)&&+e.getAttribute('aria-setsize')>list.size))return null;
+ if(carousel&&list.size!==carousel)return null;
+ return [...list.values()]};
+const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v.e===b[i].e&&v.url===b[i].url&&v.id===b[i].id&&v.width===b[i].width&&v.height===b[i].height&&v.available===b[i].available);
+let cache=window[key]||(window[key]=new Map());
+const now=Date.now();
+for(let [k,v] of cache)if(v.until<now||!v.root.isConnected||v.page!==page)cache.delete(k);
+let rows=scan();
+if(op==='post-media'){
+ await new Promise(resolve=>setTimeout(resolve,350));
+ let next=scan();if(!same(rows,next))return {...bad('incomplete_or_unproven'),candidate_media:[...root.querySelectorAll('img,video,audio')].filter(belongs).slice(0,12).map(e=>({tag:e.tagName,width:e.naturalWidth||e.videoWidth||0,height:e.naturalHeight||e.videoHeight||0,attachment_block:!!e.closest(block),identity:identity(e)||null,loaded:e.tagName!=='IMG'||e.complete,has_src:!!src(e),loading:e.loading||null,carousel:provenCarousel()}))};
+ const old=cache.get(pid);
+ if(old&&old.root===root&&same(old.rows,rows))rows=old.rows;
+ else for(let v of rows)v.ref=crypto.randomUUID().replaceAll('-','');
+ cache.set(pid,{root,page,rows,until:now+300000});
+ if(cache.size>64)cache.delete(cache.keys().next().value);
+ const complete=rows.every(v=>v.available);
+ return {post_id:pid,status,count:rows.length,complete,downloadable_count:rows.filter(v=>v.available).length,warning:complete?null:'incomplete_media_do_not_publish_or_contact_author',attachments:rows.map(v=>({attachment_id:v.available?v.ref:null,source_id:v.id.startsWith('src:')?null:v.id,type:v.type,width:v.width,height:v.height,downloadable:v.available}))}}
+let saved=cache.get(pid);
+if(!saved||saved.root!==root||!same(saved.rows,rows))return bad('stale_listing');
+let v=saved.rows.find(x=>x.ref===ref);if(!v||!v.available)return bad('ref_not_in_post_or_unavailable');
+const valid=()=>saved.until>Date.now()&&cache.get(pid)===saved&&same(saved.rows,scan());
+try{
+ let res=await fetch(v.url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(9000)});
+ let mime=(res.headers.get('content-type')||'').split(';')[0].toLowerCase();
+ if(res.status!==200||!mime.startsWith((v.type==='photo'?'image':v.type)+'/'))return bad('source_unavailable');
+ let reader=res.body.getReader(),size=0,chunks=[];
+ while(true){let {done,value}=await reader.read();if(done)break;size+=value.length;if(size>33554432){reader.cancel();return bad('over_32MiB')}chunks.push(value)}
+ let blob=new Blob(chunks,{type:mime});
+ let decodedWidth=v.width,decodedHeight=v.height;
+ if(v.type==='photo'){let img=await createImageBitmap(blob);let ok=img.width>0&&img.height>0&&Math.abs(img.width*v.height-img.height*v.width)<=2*Math.max(img.width,img.height,v.width,v.height);decodedWidth=img.width;decodedHeight=img.height;img.close();if(!ok)return {...bad('dimensions_changed'),display_width:v.width,display_height:v.height,decoded_width:decodedWidth,decoded_height:decodedHeight}}
+ if(!valid())return bad('post_changed');
+ window[tmp]=blob;window[tmp+'Valid']=valid;
+ return {post_id:pid,status,attachment_id:ref,type:v.type,width:decodedWidth,height:decodedHeight,display_width:v.width,display_height:v.height,size,mime}
+}catch{return bad('source_unavailable')}
+})()".Replace("QUERY",json.Serialize(query)).Replace("STORE",json.Serialize(scope664+key)).Replace("TEMP",json.Serialize(tmp));
+            Func<string,Task<object>> run=async js=>{
+                var raw=await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression=js,awaitPromise=true,returnByValue=true}));
+                var obj=(Dictionary<string,object>)json.Deserialize<Dictionary<string,object>>(raw)["result"];
+                return obj["value"];
+            };
+            string partial=null;
+            try{
+                var result=(Dictionary<string,object>)await run(script);
+                if(core.Source!=url||paused57)return BridgeError(id,"scoped_media_unverified");
+                if(result.ContainsKey("error")){result["ok"]=false;result["id"]=id;result["slot_id"]=key;return result;}
+                result["ok"]=true;result["id"]=id;result["slot_id"]=key;
+                if(!result.ContainsKey("size"))return result;
+                int size=Convert.ToInt32(result["size"]);
+                var types=new Dictionary<string,string>{{"image/jpeg","jpg"},{"image/png","png"},{"image/webp","webp"},{"video/mp4","mp4"},{"video/webm","webm"},{"audio/webm","webm"},{"audio/ogg","ogg"},{"audio/mp4","m4a"},{"audio/mpeg","mp3"},{"audio/wav","wav"}};
+                string ext;if(size<100||size>33554432||!types.TryGetValue((string)result["mime"],out ext))return BridgeError(id,"scoped_media_unverified");
+                var dir=Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads","NeonaBrowser",key.Replace(":","-")));
+                for(var p=dir;p!=null;p=p.Parent)if((p.Attributes&FileAttributes.ReparsePoint)!=0)return BridgeError(id,"unsafe_folder");
+                var j=new Job5{id=Guid.NewGuid().ToString("N"),tab="slot:"+key,group="slot:"+key};
+                j.name="media-"+j.id+"."+ext;j.path=Path.Combine(dir.FullName,j.name);partial=j.path+".part";
+                using(var f=new FileStream(partial,FileMode.CreateNew,FileAccess.Write)){
+                    for(int pos=0;pos<size;pos+=524288){
+                        if(paused57||core.Source!=url)return BridgeError(id,"scoped_media_unverified");
+                        var encoded=(string)await run("new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(window."+tmp+".slice("+pos+","+(pos+524288)+"))})");
+                        var bytes=Convert.FromBase64String(encoded);
+                        if(bytes.Length!=Math.Min(size-pos,524288))throw new IOException();
+                        if(pos==0&&bytes[0]==77&&bytes[1]==90)throw new IOException();
+                        f.Write(bytes,0,bytes.Length);
+                    }
+                }
+                if(new FileInfo(partial).Length!=size||paused57||core.Source!=url)throw new IOException();
+                if(!Object.Equals(await run("typeof window."+tmp+"Valid===\u0027function\u0027&&window."+tmp+"Valid()"),true)||paused57||core.Source!=url)return BridgeError(id,"scoped_media_unverified");
+                File.Move(partial,j.path);partial=null;j.bytes=size;j.state="completed";jobs5.Add(j);
+                result["job"]=j.id;result["state"]=j.state;result["path"]=j.path;return result;
+            }catch{return BridgeError(id,"scoped_media_unverified");}
+            finally{try{if(partial!=null)File.Delete(partial);await core.ExecuteScriptAsync("delete window."+tmp+";delete window."+tmp+"Valid");}catch{}}
+        }
+    }
+
+    // VK private dialogs: message-scoped preparation and explicit delete-for-all confirmation.
+    readonly string dm666Store="__vkdm666"+Guid.NewGuid().ToString("N");
+    async Task<Dictionary<string,object>> Dm666(string id,string key,string command){
+        if(!key.StartsWith("vk:")||paused57||!System.Text.RegularExpressions.Regex.IsMatch(command,@"^@vk:(?:dm(?::[1-9][0-9]{0,15})?|dm-(?:prepare|confirm|cancel):[1-9][0-9]{0,15}:[1-9][0-9]{0,15}:[a-f0-9]{24})\z"))return BridgeError(id,"vk_dm_invalid_command");
+        WebView2 v;CoreWebView2 core;
+        if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out v,out core))return BridgeError(id,"slot_not_open");
+        var url=core.Source;
+        if(core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,url))return BridgeError(id,"vk_profile_mismatch");
+        using(var surface=new BridgeSlotSurface(frames[key],selected!=key||frames[key].Visibility!=Visibility.Visible)){
+            string script=@"(async()=>{
+const cmd=__DM_COMMAND__,key=__DM_STORE__;
+const parts=cmd.split(':'),op=parts[1],wanted=parts[2]||'',mid=parts[3]||'',ref=parts[4]||'';
+const bad=(reason,extra={})=>({ok:false,error:'vk_dm_unverified',reason,...extra});
+const norm=s=>(s||'').replace(/\s+/g,' ').trim();
+const vis=e=>!!e&&e.isConnected&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[aria-hidden=true]');
+const peerNow=()=>location.pathname.match(/^\/im\/convo\/([1-9]\d{0,15})\/?$/)?.[1]||'';
+const peer=peerNow(),page=location.href;
+if(!['vk.ru','vk.com'].includes(location.hostname)||!peer||wanted&&wanted!==peer)return bad('wrong_dialog');
+const sole=(arr)=>arr.length===1?arr[0]:null;
+const list=sole([...document.querySelectorAll('.ConvoHistory__flow[role=list][aria-label]')].filter(e=>vis(e)&&norm(e.ariaLabel)==='Сообщения'));
+const header=sole([...document.querySelectorAll('.ConvoHeader')].filter(vis));
+if(!list||!header)return bad('history_or_header_unproven');
+const title=norm(header.querySelector('h2,[role=heading]')?.innerText);
+if(!title)return bad('recipient_unproven');
+const dialogs=()=>[...document.querySelectorAll('[role=alertdialog],[role=dialog][aria-modal=true]')].filter(vis);
+const menus=()=>[...document.querySelectorAll('[role=menuitem][data-testid=vkme_messages_action_delete]')].filter(vis);
+const rows=()=>[...list.querySelectorAll('article.ConvoHistory__messageBlock')].filter(vis);
+const dateOf=a=>{let group=a.closest('.ConvoHistory__dateStack');if(!group||!list.contains(group))return '';let headings=[...group.querySelectorAll('.DateSeparator[role=heading]')].filter(e=>e.closest('.ConvoHistory__dateStack')===group);return headings.length===1?norm(headings[0].innerText).toLowerCase():''};
+const describe=a=>{let wrap=a.closest('[data-itemkey]'),textNode=sole([...a.querySelectorAll('[data-testid=vkme_message_text]')]);let out=!!a.closest('.ConvoStack--out')&&!a.closest('.ConvoStack--in');return {peer,id:wrap?.dataset.itemkey||'',out,text:textNode?.innerText||'',day:dateOf(a),author:norm(a.querySelector('.ConvoMessageHeader__authorLink')?.innerText),a,wrap}};
+const signature=(x,r)=>({peer:x.peer,id:x.id,out:x.out,text:x.text,day:x.day,ref:r});
+const guard=(expected,actual)=>Boolean(expected&&actual&&actual.out===true&&actual.text.trim()&&['сегодня','вчера'].includes(actual.day)&&expected.peer===actual.peer&&expected.id===actual.id&&expected.text===actual.text&&expected.day===actual.day&&expected.ref===actual.ref);
+const exact=(id)=>sole(rows().map(describe).filter(x=>x.id===id&&x.wrap&&x.wrap.querySelectorAll('article.ConvoHistory__messageBlock').length===1));
+const still=()=>location.href===page&&peerNow()===peer&&list.isConnected&&header.isConnected&&norm(header.querySelector('h2,[role=heading]')?.innerText)===title;
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const poll=async fn=>{for(let i=0;i<18;i++){let x=fn();if(x)return x;await delay(100)}return null};
+const state=window[key]||(window[key]={latest:null,prepared:null});
+if(op==='dm'){
+ if(dialogs().length||menus().length)return bad('existing_menu_or_dialog');
+ let current=rows().map(describe),counts=new Map();current.forEach(x=>counts.set(x.id,(counts.get(x.id)||0)+1));
+ let found=current.filter(x=>x.out&&/^[1-9]\d{0,15}$/.test(x.id)&&counts.get(x.id)===1&&x.wrap.querySelectorAll('article.ConvoHistory__messageBlock').length===1).slice(-35);
+ let items=found.map(x=>{let r=crypto.randomUUID().replaceAll('-','').slice(0,24);return {sig:signature(x,r),a:x.a,wrap:x.wrap,author:x.author}});
+ state.latest={page,peer,title,list,items,until:Date.now()+120000};state.prepared=null;
+ return {ok:true,peer_id:peer,recipient:title,visible_only:true,outgoing:items.map(x=>({message_id:x.sig.id,text:x.sig.text,date:x.sig.day,author:x.author,ref:x.sig.ref,prepare_element_id:['@vk','dm-prepare',peer,x.sig.id,x.sig.ref].join(':'),eligible_for_prepare:['сегодня','вчера'].includes(x.sig.day)&&x.sig.text.trim().length>0})),next:'Inspect exact recipient and message; prepare only an authorized outgoing message.'}}
+const saved=state.latest;
+if(!saved||saved.page!==page||saved.peer!==peer||saved.title!==title||saved.list!==list||saved.until<Date.now()||!still())return bad('stale_listing');
+const row=saved.items.find(x=>x.sig.id===mid&&x.sig.ref===ref);
+const matches=(x)=>x&&row&&x.a===row.a&&x.wrap===row.wrap&&guard(row.sig,signature(x,ref));
+if(op==='dm-prepare'){
+ if(!row||!matches(exact(mid))||dialogs().length||menus().length||state.prepared)return bad('message_or_ui_changed');
+ const a=row.a,more=sole([...a.querySelectorAll('button[data-testid=vkme_messages_actions_button_more]')].filter(e=>vis(e)&&norm(e.ariaLabel)==='Действия с сообщением'&&!e.disabled));
+ if(!more)return bad('message_menu_unavailable');
+ a.scrollIntoView({block:'center',inline:'nearest'});
+ if(!still()||!matches(exact(mid)))return bad('message_changed_after_scroll');
+ more.click();
+ const del=await poll(()=>sole(menus()));
+ if(!del||!still()||!matches(exact(mid))||dialogs().length||norm(del.innerText)!=='Удалить')return bad('target_menu_unproven');
+ del.click();
+ const d=await poll(()=>sole(dialogs()));
+ if(!d||!still()||!matches(exact(mid)))return bad('delete_dialog_unproven_check_history_no_retry');
+ const label=()=>norm(document.getElementById(d.getAttribute('aria-labelledby'))?.innerText);
+ const checkbox=()=>sole([...d.querySelectorAll('input[type=checkbox]')].filter(e=>!e.disabled));
+ const btn=(name)=>sole([...d.querySelectorAll('button')].filter(e=>vis(e)&&norm(e.innerText)===name&&!e.disabled));
+ const cancel=()=>{if(d.isConnected&&label()==='Удалить сообщение'){let b=btn('Отмена');if(b)b.click()}};
+ let box=checkbox();
+ if(d.getAttribute('role')!=='alertdialog'||label()!=='Удалить сообщение'||!norm(d.innerText).includes('Вы действительно хотите удалить сообщение?')||!norm(d.innerText).includes('Удалить для всех')||!box||!btn('Удалить')||!btn('Отмена')){cancel();return bad('delete_for_all_unavailable')};
+ if(!box.checked)box.click();
+ await delay(120);box=checkbox();
+ if(!box||!box.checked||!still()||!matches(exact(mid))||sole(dialogs())!==d){cancel();return bad('delete_for_all_not_checked')};
+ let token=crypto.randomUUID().replaceAll('-','').slice(0,24);
+ const neighbors=rows().map(describe).filter(x=>x.id!==mid&&x.id).slice(-5).map(x=>({id:x.id,text:x.text}));
+ state.prepared={page,peer,title,list,mid,ref,token,d,row,neighbors,until:Date.now()+45000};
+ return {ok:true,stage:'prepared_only',peer_id:peer,recipient:title,message_id:mid,text:row.sig.text,delete_for_all:true,confirm_element_id:['@vk','dm-confirm',peer,mid,token].join(':'),cancel_element_id:['@vk','dm-cancel',peer,mid,token].join(':'),expires_seconds:45,deleted:false}}
+const p=state.prepared;
+if(!p||p.token!==ref||p.mid!==mid||p.page!==page||p.peer!==peer||p.title!==title||p.list!==list||p.until<Date.now()||!still()||sole(dialogs())!==p.d)return bad('stale_confirmation');
+const d=p.d,buttons=name=>sole([...d.querySelectorAll('button')].filter(e=>vis(e)&&norm(e.innerText)===name&&!e.disabled));
+const titleConfirm=norm(document.getElementById(d.getAttribute('aria-labelledby'))?.innerText);
+if(d.getAttribute('role')!=='alertdialog'||titleConfirm!=='Удалить сообщение')return bad('dialog_changed');
+if(op==='dm-cancel'){let b=buttons('Отмена');if(!b)return bad('cancel_unavailable');state.prepared=null;b.click();await delay(150);return {ok:!vis(d),cancelled:!vis(d),deleted:false}}
+if(op!=='dm-confirm')return bad('unknown_operation');
+const fresh=exact(mid);let b=buttons('Удалить'),box=sole([...d.querySelectorAll('input[type=checkbox]')].filter(e=>!e.disabled));
+if(!fresh||fresh.a!==p.row.a||fresh.wrap!==p.row.wrap||!guard(p.row.sig,signature(fresh,p.ref))||!box||!box.checked||!norm(d.innerText).includes('Вы действительно хотите удалить сообщение?')||!norm(d.innerText).includes('Удалить для всех')||!b)return bad('confirmation_guard_failed');
+state.prepared=null;state.latest=null;
+b.click();
+for(let i=0;i<25;i++){
+ await delay(150);
+ if(!still())return bad('navigation_after_submit',{submitted:true,verified:false,do_not_retry:true});
+ let current=rows().map(describe),present=current.some(x=>x.id===mid);
+ let anchor=p.neighbors.some(n=>current.some(x=>x.id===n.id&&x.text===n.text));
+ if(!vis(d)&&!present&&!p.row.a.isConnected&&anchor)return {ok:true,peer_id:peer,message_id:mid,submitted:true,delete_for_all:true,verified:true,verification:'outgoing_message_removed_in_same_dialog',do_not_retry:true}}
+return bad('delete_result_unconfirmed',{submitted:true,delete_for_all:true,verified:false,do_not_retry:true})
+})()".Replace("__DM_COMMAND__",json.Serialize(command)).Replace("__DM_STORE__",json.Serialize(dm666Store+key));
+            try{
+                var task=core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression=script,awaitPromise=true,returnByValue=true}));
+                if(await Task.WhenAny(task,Task.Delay(9000))!=task)return BridgeError(id,"vk_dm_timeout_check_dialog_no_retry");
+                var o=json.Deserialize<Dictionary<string,object>>(await task);
+                if(core.Source!=url||paused57||o.ContainsKey("exceptionDetails"))return BridgeError(id,"vk_dm_changed_check_history_no_retry");
+                var x=(Dictionary<string,object>)((Dictionary<string,object>)o["result"])["value"];
+                x["id"]=id;x["slot_id"]=key;x["profile"]=key.Split(':')[1];return x;
+            }catch{return BridgeError(id,"vk_dm_failed_check_history_no_retry");}
+        }
+    }
+
     async Task<Dictionary<string,object>> Media57(string id,string key,string query){
         WebView2 v;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out v,out core))return BridgeError(id,"slot_not_open");
@@ -1740,7 +2026,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
     private async Task<Dictionary<string,object>> BridgeSlotFind(string id,string key,string query)
     {
         if(String.IsNullOrWhiteSpace(query)||query.Length>200)return BridgeError(id,"invalid_query");
-        if(query=="@media"||query.StartsWith("@seek:")||query.StartsWith("@file:"))return await Media57(id,key,query);
+        if(query.StartsWith("@vk:post-media")||query.StartsWith("@vk:post-file"))return await Scoped664(id,key,query);if(query.StartsWith("@vk:dm"))return await Dm666(id,key,query);if(query=="@media"||query.StartsWith("@seek:")||query.StartsWith("@file:"))return await Media57(id,key,query);
         if(query=="@downloads"){
             foreach(var j in jobs5.Where(x=>x.tab=="slot:"+key&&x.state=="waiting"&&x.until<DateTime.UtcNow))j.state="not_started";
             return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"jobs",jobs5.Where(x=>x.tab=="slot:"+key).Reverse().Take(20).Select(x=>new{x.id,x.state,x.bytes,x.name,x.error,path=x.state=="completed"?x.path:null}).ToArray()}};
@@ -1876,7 +2162,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
         if(key.StartsWith("telegram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@tg:(?:calendar|queue|(?:pick|confirm):[0-9a-f]{12})$"))return await Article36(id,key,core,elementId.Substring(4),normal:true);
-        if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:(?:managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:pin|delete):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,elementId);if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
+        if(elementId.StartsWith("@vk:dm-"))return await Dm666(id,key,elementId);if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:(?:managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:pin|delete):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,elementId);if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
           if(key.StartsWith("instagram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?$")){
  var target="https://www.instagram.com/"+new Uri(elementId).AbsolutePath.Trim('/')+"/";
  if(!WorkingUrlAllowed(key,target)||core.Profile.ProfileName!=key.Replace(':','-'))return BridgeError(id,"profile_mismatch");
