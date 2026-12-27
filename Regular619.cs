@@ -49,7 +49,7 @@ public sealed partial class NeonaCommunicationHost
         var tab=publicAgentTabs.Values.FirstOrDefault(x=>x.Id==tabId);
         if(tab==null||!tab.Manual||!tab.OwnerPersistent||
             tab.PopupPending||tab.PopupBlankAllowed)return null;
-        if(!agentWorkspaces.ContainsKey(tab.Workspace))return null;
+        if(!agentWorkspaces.ContainsKey(tab.Workspace)||MessengerTabBlocked672(tab))return null;
         if(tab.View==null||tab.View.CoreWebView2==null) {
             agentBridgeObserved.Add(tab.Id);
             if(tab.Frame.Visibility!=Visibility.Visible)AgentTabVisibility(tab,false);
@@ -57,7 +57,7 @@ public sealed partial class NeonaCommunicationHost
         }
         await Reconcile619(tab);
         return OwnerTabStillPresent(tab)&&tab.View!=null&&tab.View.CoreWebView2!=null&&
-            tab.State=="loaded"?tab:null;
+            tab.State=="loaded"&&!MessengerTabBlocked672(tab)?tab:null;
     }
 
     private static bool ValidRegularElement(string value) {

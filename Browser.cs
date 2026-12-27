@@ -499,6 +499,7 @@ public sealed partial class NeonaCommunicationHost
             workspaceGroupsList=new StackPanel();
             groupListScroll=new ScrollViewer{Content=workspaceGroupsList,MaxHeight=360,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
             heading.Children.Add(Text("Рабочие группы",13,White,true));
+            if(working&&!readonlyConnector&&!agentParallelTest&&!ownerAcceptance)SetupMessengerOnly672(heading);else LoadMessengerOnly672();
             heading.Children.Add(groupListScroll);
             var addGroup=new NeonaButton617{Content="+ Группа",Padding=new Thickness(5,3,5,3),HorizontalAlignment=HorizontalAlignment.Left};
             System.Windows.Automation.AutomationProperties.SetAutomationId(addGroup,"NeonaGroupAdd");
@@ -3644,6 +3645,7 @@ return 'idle'
         if(stopping||!publicAgentTabs.TryGetValue(tab.Key,out current)||!Object.ReferenceEquals(current,tab)||
            !agentWorkspaces.TryGetValue(tab.Workspace,out w)||w.Closed||w.Busy)return;
         ShowPublicAgentTab(tab);
+        if(MessengerTabBlocked672(tab))return;
         await EnsurePublicTab(tab);
     }
 
@@ -3668,8 +3670,11 @@ return 'idle'
         catch{w.SelectedId=previous;activeWorkspace=priorGroup;OwnerDiagnostic("selection_save_failed");return;}
         Hide64();HideMoveTargets();activeWorkspace=w.Id;groupExpansion[w.Id]=true;
         foreach(var pair in frames)pair.Value.Visibility=Visibility.Collapsed;
-        foreach(var tab in publicAgentTabs.Values)AgentTabVisibility(tab,tab==active);
-        summary.Text="Рабочая группа · "+w.Label+" · "+(active.PopupPending?"Новая вкладка":new Uri(active.Url).Host);
+        bool blocked672=MessengerTabBlocked672(active);
+        blockedView672=blocked672?active:null;
+        foreach(var tab in publicAgentTabs.Values)AgentTabVisibility(tab,tab==active&&!blocked672);
+        summary.Text=blocked672?MessengerOnlyMessage672:"Рабочая группа · "+w.Label+" · "+(active.PopupPending?"Новая вкладка":new Uri(active.Url).Host);
+        if(blocked672&&ownerAddressStatus!=null)ownerAddressStatus.Text=MessengerOnlyMessage672;
         if(ownerAddress!=null)ownerAddress.Text=active.Url;
         RefreshWorkspacePicker();
         if(!readonlyConnector){
@@ -3691,6 +3696,80 @@ return 'idle'
             new KeyValuePair<string,string>(w.Id,w.Label+" · "+w.Id)).ToArray();
         ownerHandoffTarget.ItemsSource=entries;
         ownerHandoffTarget.SelectedValue=prior;
+    }
+
+
+    // Owner-only policy. No data or tabs are deleted. The saved switch lives alongside the browser's local workspace settings.
+    private bool ordinaryMessengerOnly672=true;
+    private PublicAgentTab blockedView672;
+    private CheckBox messengerOnlyCheck672;
+    private const string MessengerOnlyMessage672="Соцсети доступны только через блок мессенджеров. Снимите галочку «Только блок мессенджеров», чтобы открыть обычную вкладку.";
+    private string MessengerOnlyPath672(){return Path.Combine(root,"ordinary-messenger-only-v672.txt");}
+    private static string MessengerService672(string address){
+        Uri u;
+        if(!Uri.TryCreate(address,UriKind.Absolute,out u)||(u.Scheme!="https"&&u.Scheme!="http")||u.UserInfo.Length!=0)return "";
+        string host=u.IdnHost.TrimEnd('.').ToLowerInvariant();
+        Func<string,bool> match=domain=>host==domain||host.EndsWith("."+domain,StringComparison.Ordinal);
+        if(match("vk.ru")||match("vk.com")||match("vk.me")||match("vkontakte.ru"))return "vk";
+        if(match("instagram.com")||match("instagr.am"))return "instagram";
+        if(match("web.telegram.org")||match("t.me")||match("telegram.me")||match("telegram.dog"))return "telegram";
+        if(match("whatsapp.com")||match("wa.me"))return "whatsapp";
+        return "";
+    }
+    private static bool MessengerPolicy672(bool only,string address){return only&&MessengerService672(address)!="";}
+    private bool MessengerBlocked672(string address){return MessengerPolicy672(ordinaryMessengerOnly672,address);}
+    private bool MessengerTabBlocked672(PublicAgentTab tab){
+        if(!ordinaryMessengerOnly672||tab==null||!tab.Manual||!tab.OwnerPersistent)return false;
+        if(MessengerBlocked672(tab.Url))return true;
+        try{return tab.View!=null&&tab.View.CoreWebView2!=null&&MessengerBlocked672(tab.View.CoreWebView2.Source);}catch{return false;}
+    }
+    private void LoadMessengerOnly672(){
+        try{
+            var path=MessengerOnlyPath672();
+            bool value;
+            if(File.Exists(path)&&bool.TryParse(File.ReadAllText(path).Trim(),out value))ordinaryMessengerOnly672=value;
+        }catch{ordinaryMessengerOnly672=true;}
+    }
+    private bool SaveMessengerOnly672(bool value){
+        string path=MessengerOnlyPath672(),temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            File.WriteAllText(temp,value?"true":"false");
+            if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+            return true;
+        }catch{
+            try{if(File.Exists(temp))File.Delete(temp);}catch{}
+            return false;
+        }
+    }
+    private void SetupMessengerOnly672(StackPanel panel){
+        LoadMessengerOnly672();
+        messengerOnlyCheck672=new CheckBox{Content=new TextBlock{Text="Только блок мессенджеров",TextWrapping=TextWrapping.Wrap},
+          Foreground=White,IsChecked=ordinaryMessengerOnly672,Margin=new Thickness(1,5,0,6),
+          ToolTip="ВК, Instagram, Telegram и WhatsApp: запрещает обычные вкладки (в том числе через MCP). Снимите галочку для прежнего режима. Вкладки и авторизация сохраняются."};
+        System.Windows.Automation.AutomationProperties.SetAutomationId(messengerOnlyCheck672,"NeonaMessengerOnly672");
+        RoutedEventHandler messengerChanged673=async (o,e)=>{
+            bool next=messengerOnlyCheck672.IsChecked==true;
+            if(next==ordinaryMessengerOnly672)return;
+            if(!OwnerUiAllowed()||!SaveMessengerOnly672(next)){
+                messengerOnlyCheck672.IsChecked=ordinaryMessengerOnly672;
+                if(ownerAddressStatus!=null)ownerAddressStatus.Text="Не удалось сохранить режим мессенджеров.";
+                return;
+            }
+            var shown=SelectedOrdinaryTab();var restore=blockedView672;
+            ordinaryMessengerOnly672=next;
+            if(next&&MessengerTabBlocked672(shown))ShowPublicAgentTab(shown);
+            if(!next&&restore!=null&&OwnerTabStillPresent(restore)&&activeWorkspace==restore.Workspace&&
+                agentWorkspaces[restore.Workspace].SelectedId==restore.Id&&!frames.Values.Any(f=>f.Visibility==Visibility.Visible)&&
+                (miraFrame64==null||miraFrame64.Visibility!=Visibility.Visible)){
+                await RunUiWork(()=>ActivatePublicTab(restore));
+            }
+            if(!next)blockedView672=null;
+            if(ownerAddressStatus!=null)ownerAddressStatus.Text=next?"Соцсети: только через блок мессенджеров.":"Соцсети: оба режима доступны.";
+            RefreshWorkspacePicker();
+        };
+        messengerOnlyCheck672.Checked+=messengerChanged673;
+        messengerOnlyCheck672.Unchecked+=messengerChanged673;
+        panel.Children.Add(messengerOnlyCheck672);
     }
 
     private bool OwnerUrl(string value,out Uri uri)
@@ -3899,6 +3978,7 @@ return 'idle'
         string reason=CopySourceReason(source)??CopyTargetReason(source,target);
         if(reason!=null){OwnerDiagnostic(reason);return null;}
         Uri uri;
+        if(MessengerBlocked672(source.Url)){if(ownerAddressStatus!=null)ownerAddressStatus.Text=MessengerOnlyMessage672;return null;}
         if(!OwnerUrl(source.Url,out uri)){OwnerDiagnostic("navigation_scheme_denied");return null;}
         string address=uri.AbsoluteUri;
         string gate=target.Id+"|"+address;
@@ -4195,6 +4275,7 @@ return 'idle'
         undo.Click+=async(a,b)=>{
             if(!OwnerUiAllowed()||closed58.Count==0)return;
             var pair=closed58.Peek();AgentWorkspace group;Uri u;
+            if(MessengerBlocked672(pair.Item2)){undo.Content="Снимите галочку «Только блок мессенджеров»";return;}
             if(!agentWorkspaces.TryGetValue(pair.Item1,out group)||group.Closed||group.Busy||!OwnerUrl(pair.Item2,out u)||publicAgentTabs.Values.Count(x=>x.Manual)>=32){undo.Content="Группа недоступна или достигнут лимит вкладок";return;}
             var id=Guid.NewGuid().ToString("N");
             var child=new PublicAgentTab{Key=pair.Item1+"|manual|"+id,Id="ordinary:"+pair.Item1+":"+id,Workspace=pair.Item1,Url=u.AbsoluteUri,State="restored",Manual=true,OwnerPersistent=true,ManualProfile=OwnerGroupProfile(pair.Item1)};
@@ -4232,6 +4313,7 @@ return 'idle'
         if(stopping||!workspaceTabsReady||sharedEnvironment==null||w.Busy||w.Closed||
             !OwnerUrl(ownerAddress.Text,out uri)){ownerAddressStatus.Text="Адрес не разрешён.";return;}
         string url=uri.AbsoluteUri;
+        if(MessengerBlocked672(url)){ownerAddressStatus.Text=MessengerOnlyMessage672;return;}
         var active=forceNew||activeWorkspace!=OwnerWorkspace?null:SelectedManualTab();
         var existing=publicAgentTabs.Values.FirstOrDefault(t=>t.Manual&&t.Workspace==w.Id&&t.Url==url);
         if(existing!=null&&existing!=active){ShowPublicAgentTab(existing);await EnsurePublicTab(existing);return;}
@@ -4309,6 +4391,7 @@ return 'idle'
 
     private Task EnsurePublicTab(PublicAgentTab active)
     {
+        if(MessengerTabBlocked672(active))return Task.FromResult(false);
         if(active.Initialization!=null)return active.Initialization;
         if(stopping||active.State!="restored")return Task.FromResult(false);
         active.State="loading";
@@ -4354,7 +4437,9 @@ return 'idle'
 
     private async void OnOrdinaryNewWindow(PublicAgentTab opener,CoreWebView2NewWindowRequestedEventArgs e)
     {
-        e.Handled=true;bool agent=AgentWindow5(opener)&&opener.OwnerPersistent&&opener.Workspace!=OwnerWorkspace&&OwnerTabStillPresent(opener);
+        e.Handled=true;
+        if(MessengerBlocked672(e.Uri)){if(ownerAddressStatus!=null)ownerAddressStatus.Text=MessengerOnlyMessage672;OwnerDiagnostic("ordinary_messenger_only");return;}
+        bool agent=AgentWindow5(opener)&&opener.OwnerPersistent&&opener.Workspace!=OwnerWorkspace&&OwnerTabStillPresent(opener);
         if(!agent&&!e.IsUserInitiated){OwnerDiagnostic("popup_no_user_gesture");return;}
         if(!agent&&!OwnerForeground()){OwnerDiagnostic("popup_not_owner_foreground");return;}
         if((!agent&&!OwnerLinkSurface(opener)||agent&&!OwnerTabStillPresent(opener))){OwnerDiagnostic("popup_source_not_selected_or_ready");return;}
@@ -4394,7 +4479,7 @@ if(publicAgentTabs.Values.Count(t=>t.Manual)>=32||!linkOpening.Add(opener.Id)){O
 
     private PublicAgentTab CreateOwnerChild(PublicAgentTab opener,string url,bool pending)
     {
-        if(!opener.OwnerPersistent||(!LinkSourceCurrent(opener)&&!(AgentWindow5(opener)&&OwnerTabStillPresent(opener)))||publicAgentTabs.Values.Count(t=>t.Manual)>=32)return null;
+        if(MessengerBlocked672(url)||!opener.OwnerPersistent||(!LinkSourceCurrent(opener)&&!(AgentWindow5(opener)&&OwnerTabStillPresent(opener)))||publicAgentTabs.Values.Count(t=>t.Manual)>=32)return null;
         string group=opener.Workspace,id=Guid.NewGuid().ToString("N");
         var child=new PublicAgentTab{Key=group+"|manual|"+id,Id="ordinary:"+group+":"+id,Workspace=group,
             Url=url,State="restored",Manual=true,OwnerPersistent=true,LinkChild=true,PopupPending=pending,
@@ -4937,6 +5022,7 @@ return await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.re
             core.Settings.AreBrowserAcceleratorKeysEnabled=false;
             core.NavigationStarting+=(o,e)=>{
                 if(active.Manual){
+                    if(active.OwnerPersistent&&MessengerBlocked672(e.Uri)){e.Cancel=true;if(ownerAddressStatus!=null)ownerAddressStatus.Text=MessengerOnlyMessage672;OwnerDiagnostic("ordinary_messenger_only");return;}
                     RevokeManual(active);active.NavigationEpoch++;
                     if(active.PopupBlankAllowed&&e.Uri=="about:blank"&&DateTime.UtcNow<=active.PopupDeadline){active.State="loading";active.NavigationId=e.NavigationId;return;}
                     Uri next;e.Cancel=active.LinkChild?!AllowedLinkUrl(e.Uri,out next):!OwnerUrl(e.Uri,out next);
@@ -4955,6 +5041,7 @@ active.Nav619="loading";active.Error619=null;active.Http619=0;active.Evidence619
                 }
             };
             core.FrameNavigationStarting+=(o,e)=>{
+                if(active.OwnerPersistent&&MessengerBlocked672(e.Uri)){e.Cancel=true;return;}
                 Uri parent59,inner59;
                 if(active.OwnerPersistent&&(e.Uri=="about:srcdoc"||
                    (e.Uri.StartsWith("blob:https://",StringComparison.Ordinal)&&Uri.TryCreate(e.Uri.Substring(5),UriKind.Absolute,out inner59)&&Uri.TryCreate(core.Source,UriKind.Absolute,out parent59)&&inner59.GetLeftPart(UriPartial.Authority)==parent59.GetLeftPart(UriPartial.Authority))))return;

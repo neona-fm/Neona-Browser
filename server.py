@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.1.9"
+VERSION="1.2.0"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -281,7 +281,7 @@ def vk_groups(cmd):
         if not call("click",element_id="@vk:more").get("ok"):return fail4("scroll_failed")
         time.sleep(1.7)
     return dict(ok=True,count=len(seen),groups=list(seen.items()),role_verified=False,compare_with_vk_total=True)
-VK_HELP=dict(ok=True,version="1.1.9",read_only=True,
+VK_HELP=dict(ok=True,version="1.2.0",read_only=True,
     dm="Открыть точный диалог: @vk:dm или @vk:dm:PEER_ID. Сверить получателя, message_id и весь текст; click prepare_element_id, подтвердить только delete_for_all=true и выбранное сообщение через confirm_element_id. Отмена: cancel_element_id. Никогда только у себя. Не повторять неопределённую отправку.",
     post_media="find @vk:post-media → posts. @vk:post-media:POST_ID → attachments. @vk:post-file:POST_ID:REF → path. REF привязан к профилю и карточке, 5 минут, 32 MiB. complete=false — часть фото недоступна; downloadable=true — подтверждённый источник. Не публиковать и не писать автору на основании неполных фото. Глобальный @media не использовать для оценки конкретной записи.",
     find="browser_slot_find @vk:GROUP_ID:state — home, admin, dialogs, editor, attachments, busy. @vk:GROUP_ID:comments:POST_ID. @vk:groups — список; @vk:managed / @vk:sync — управляемые.",
@@ -448,9 +448,11 @@ def vk_send(cmd):
     except Exception:return dict(ok=False,error=reason or "vk_"+stage+"_failed",error_code=reason or "VK_"+stage.upper(),step=stage,opening=trace,upload=info,submission_uncertain=sent)
     finally:_vk_lock.release()
 
+VK_HELP["scheduling"]="VK: use normal Create → Post/Clip. For date picker find date labels/Изменить час/минуту; close calendar via browser_slot_click @vk:calendar-close, recheck future time, then click scheduling button once. Open exact current community clips via @vk:clips:GROUP_ID only from its own page. If MP4 navigation_expected=true, read upload editor; never retry the upload blindly."
+VK_HELP["post_delete"]="Удаление опубликованной записи стены: find @vk:post-delete:-GROUP_POST в открытой управляемой группе. Сверить post_id, url, полный post_text; после явного разрешения click prepare_element_id (открывает только меню). Сверить повторно запись и action; click confirm_element_id ровно один раз. Отмена cancel_element_id. При submitted=true/verified=false или timeout НЕ повторять, проверить стену. Не удаляет предложки или личные сообщения." 
 TG_HELP=dict(ok=True,read_only=True,flow="Открой нужный канал, прикрепи один PNG/JPG штатным browser_slot_file_upload; проверь фото и весь текст. Вызови browser_slot_find @tg:state, browser_slot_click @tg:calendar; сверяй свежие controls/time и подтверждай только @tg:confirm:id при явно выбранной дате/времени. @tg:queue — открытие отложенных (click); @tg:state и @article:message:ID — проверка записи. Редактирование отложки: @article:context:ID, найти точный пункт Изменить (не Редактировать, не Изменить время), проверить активный редактор и заголовок Редактирование, вставить полный текст, выбрать кнопку Изменить tag=button (не attach-menu-button), сверить тот же ID и время. Не нажимай обычную отправку и не повторяй неизвестную отправку.",guard="Только выбранный Telegram профиль, фоновые CDP действия, без ОС мыши/клавиатуры.")
-TOOLS['browser_slot_find']['description']+=" VK scoped @vk:post-media:POST_ID, @vk:post-file:POST_ID:REF; @vk:dm:PEER_ID. Never use global @media for proposed posts. Telegram обычная отложка: @tg:help, @tg:state."
-TOOLS['browser_slot_click']['description']+=" VK DM: exact prepare/confirm/cancel token from listing; confirm only explicit delete_for_all=true. Telegram обычные посты: @tg:calendar opens native schedule; use fresh @tg:pick/confirm IDs and verify date/time, then @tg:queue. Never immediate send."
+TOOLS['browser_slot_find']['description']+=" VK wall deletion: @vk:post-delete:-GROUP_POST; inspect exact target, prepare then confirm only explicit deletion. VK scoped @vk:post-media:POST_ID, @vk:post-file:POST_ID:REF; @vk:dm:PEER_ID. Never use global @media for proposed posts. Telegram обычная отложка: @tg:help, @tg:state."
+TOOLS['browser_slot_click']['description']+=" VK wall delete: exact @vk:post-delete-prepare/confirm/cancel IDs; confirm only explicitly authorized target. VK DM: exact prepare/confirm/cancel token from listing; confirm only explicit delete_for_all=true. Telegram обычные посты: @tg:calendar opens native schedule; use fresh @tg:pick/confirm IDs and verify date/time, then @tg:queue. Never immediate send."
 def prepare4(name,args):
     if name not in ("browser_page","browser_action","browser_diagnostics"):
         if not isinstance(args,dict):raise ValueError()
@@ -844,7 +846,7 @@ def normalized_args(name,args):
     if name=="browser_slot_find" and len(args["query"])>200:
         raise ValueError("Invalid query")
     if name in ("browser_slot_click","browser_slot_type"):
-        if not (name=="browser_slot_click" and args["service"]=="telegram" and re.fullmatch(r"(?:@article:(?:(?:context|delete):[0-9]{1,22}|attach|new|schedule|calendar|queue|caret:[0-9]{1,4}(?::[0-9]{1,6})?|pick:[0-9a-f]{12}|confirm:[0-9a-f]{12})|@tg:(?:calendar|queue|(?:pick|confirm):[0-9a-f]{12}))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"(?:@enter:neona-[a-f0-9]{10}-[0-9]+|@vk:dm-(?:prepare|confirm|cancel):[1-9][0-9]{0,15}:[1-9][0-9]{0,15}:[a-f0-9]{24}|@vk:(?:sync|managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:delete|pin):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15})))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
+        if not (name=="browser_slot_click" and args["service"]=="telegram" and re.fullmatch(r"(?:@article:(?:(?:context|delete):[0-9]{1,22}|attach|new|schedule|calendar|queue|caret:[0-9]{1,4}(?::[0-9]{1,6})?|pick:[0-9a-f]{12}|confirm:[0-9a-f]{12})|@tg:(?:calendar|queue|(?:pick|confirm):[0-9a-f]{12}))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="vk" and re.fullmatch(r"(?:@enter:neona-[a-f0-9]{10}-[0-9]+|@vk:calendar-close|@vk:open:[1-9][0-9]{0,15}|@vk:clips:[1-9][0-9]{0,15}|@vk:post-delete-(?:prepare|confirm|cancel):-[1-9][0-9]{0,15}_[1-9][0-9]{0,15}:[a-f0-9]{24}|@vk:dm-(?:prepare|confirm|cancel):[1-9][0-9]{0,15}:[1-9][0-9]{0,15}:[a-f0-9]{24}|@vk:(?:sync|managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:delete|pin):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15})))",args["element_id"])) and not (name=="browser_slot_click" and args["service"]=="instagram" and re.fullmatch(r"https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?",args["element_id"])) and not re.fullmatch(r"neona-[a-f0-9]{10}-[0-9]+",args["element_id"]):
             raise ValueError("Invalid element")
     if name=="browser_slot_type" and len(args["text"])>4000:
         raise ValueError("Invalid text")
@@ -907,6 +909,102 @@ def paste63(command):
         except Exception:
             pass
 
+
+# VK publishing contract: visible agent guidance, no implicit account switching.
+VK_ROUTE_HINT671 = ("VK community publishing and scheduling: use the messenger block, not ordinary tabs. "
+    "Choose the explicitly requested profile work/personal; browser_slot_read(service='vk',profile=...). "
+    "Use browser_slot_read/find/click/file_upload/paste_text; @vk:help gives the full route. "
+    "Do not switch profiles or leave an existing draft; verify group/admin and queue. "
+    "Ordinary tabs are for reading unless the owner explicitly requests that route.")
+def vk_group_url671(value):
+    try:
+        u=urlsplit(value or "")
+        if u.scheme!="https" or u.hostname not in ("vk.ru","vk.com","www.vk.ru","www.vk.com") or u.username or u.password:return None
+        m=re.fullmatch(r"/(?:club|public|wall-)([1-9][0-9]{0,15})/?",u.path)
+        return m.group(1) if m else ""
+    except ValueError:return None
+def vk_clip_processing671(text,url):
+    try:
+        u=urlsplit(url or "")
+        if u.scheme!="https" or u.hostname not in ("vk.ru","vk.com","www.vk.ru","www.vk.com") or u.username or u.password:return None
+        m=re.fullmatch(r"/clips/upload-([1-9][0-9]{0,15})/?",u.path)
+        if not m:return None
+        t=str(text or "")
+        if "Публикация клипа" not in t:return None
+        ready="Клип загружен и обработан" in t
+        p=re.search(r"Загружено\s*(\d{1,3})\s*%",t)
+        clip=re.search(r"https://(?:www\.)?vk\.(?:ru|com)/clip-"+m.group(1)+r"_[0-9]+",t)
+        return dict(state="processed" if ready else "processing",ready=ready,progress=int(p.group(1)) if p else None,
+                    clip_url=clip.group(0) if clip else None,retry_safe=False,scheduled=False,
+                    next="Verify the exact date/time; close the calendar separately; then schedule once and inspect the queue." if ready else
+                         "File selection or clip ID is NOT completed upload. Wait and read this same slot periodically; processing may take several minutes. Never re-upload just because progress is 0%.")
+    except ValueError:return None
+for _n671 in ("browser_open","browser_page","browser_tab_file_upload"):
+    TOOLS[_n671]["description"] += " " + VK_ROUTE_HINT671
+for _n671 in ("browser_slot_read","browser_slot_find","browser_slot_click","browser_slot_file_upload"):
+    TOOLS[_n671]["description"] += " VK: open exact numeric community in selected slot via browser_slot_click element_id=@vk:open:GROUP_ID. Read state; do not use ordinary tabs for new VK publishing. For clips, wait until 'Клип загружен и обработан'; never duplicate upload on timeout."
+VK_HELP["route"]=VK_ROUTE_HINT671
+VK_HELP["open_group"]="browser_slot_click(service='vk',profile=explicit,element_id='@vk:open:GROUP_ID'), then read exact group and management. Existing drafts block navigation."
+VK_HELP["video_state"]="browser_slot_read returns vk_clip_processing: processing/processed. 0% is pending, not failed. Clip ID is not a scheduled clip. Wait on this slot; check final queue and avoid re-upload."
+def enrich_vk671(name,cmd,data):
+    if not isinstance(data,dict):return
+    if name=="browser_open":
+        group=vk_group_url671(cmd.get("url"))
+        if group is not None:
+            data["vk_slot_route_hint"]=VK_ROUTE_HINT671
+            if group:
+                data["vk_managed_group"]=group
+                data["next_vk_slot_click"]={"service":"vk","element_id":"@vk:open:"+group,"profile_required":"explicit work or personal"}
+    elif name=="browser_read" and data.get("host") in ("vk.ru","vk.com","www.vk.ru","www.vk.com"):
+        data["vk_slot_route_hint"]=VK_ROUTE_HINT671
+    elif name=="browser_slot_read" and cmd.get("service")=="vk":
+        state=vk_clip_processing671(data.get("visible_text"),data.get("url"))
+        if state is not None:data["vk_clip_processing"]=state
+
+for _n672 in ("browser_open","browser_page","browser_action","browser_read","browser_tab_find","browser_tab_click","browser_tab_file_upload"):
+    TOOLS[_n672]["description"] += " Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it."
+# MCP 1.2.0: recovery hints for a timed-out slot or a UI transition after selection.
+# Preserve the original outcome and never synthesize success or replay a write.
+def enrich_recovery675(name,cmd,data):
+    if not isinstance(data,dict) or data.get("ok") is not False:
+        return
+    service,profile=cmd.get("service"),cmd.get("profile")
+    if service not in ("vk","telegram","whatsapp","instagram","max") or profile not in ("personal","work") or not name.startswith("browser_slot_"):
+        return
+    err=data.get("error")
+    changed=err=="slot_changed_after_upload" and name=="browser_slot_file_upload"
+    if err!="browser_timeout_no_retry" and not changed:
+        return
+    data.update(retry_safe=False,read_only_recovery=True,next_tool="browser_slot_read",
+                next_arguments={"service":service,"profile":profile},
+                recovery_delay_seconds=3,max_read_attempts=3)
+    guide="Подожди 3 секунды и вызови browser_slot_read с указанными next_arguments (тот же сервис и профиль). Если страница ещё загружается, повтори только чтение до 3 раз с паузой. Не открывай обычную вкладку и не переключай аккаунт. "
+    if changed:
+        data["upload_verified"]=False
+        if data.get("cdp_selected") is True:
+            data["recovery_state"]="selection_dispatched_unverified"
+            intro="Файл уже выбран и передан браузеру; после этого интерфейс изменился. Приём/обработка на сайте ещё не подтверждены. НЕ загружай файл второй раз. "
+        else:
+            data["recovery_state"]="action_outcome_unknown"
+            intro="После попытки выбора файла интерфейс изменился; результат неизвестен. НЕ загружай файл второй раз. "
+        if service=="vk" and any(isinstance(x,str) and x.lower().endswith(".mp4") for x in data.get("file_names",[])):
+            tail="Проверь, что это исходное сообщество/редактор, видны нужный файл или превью и статус «Клип загружен и обработан» (для клипа) либо готовое видео (для поста). Только после подтверждения продолжи настройку даты и очереди. Если результат не подтверждён, остановись и сообщи точный статус; не добавляй дубль."
+        else:
+            tail="Проверь исходный чат/редактор и наличие нужного вложения. Продолжай только после подтверждения; если результат неясен, остановись, не создавай дубль."
+    elif name=="browser_slot_read" or (name=="browser_slot_file_upload" and cmd.get("inspect_only") is True):
+        data["recovery_state"]="read_incomplete"
+        intro="Не дождались ответа при чтении; это не подтверждает сбой сайта или потерю авторизации. "
+        tail="После успешного чтения проверь нужный чат/группу и продолжай. Если три чтения не помогли, сообщи точный блокер."
+    else:
+        data["recovery_state"]="action_outcome_unknown"
+        intro="Операция могла уже выполниться, но ответ не получен за 12 секунд. НЕ повторяй нажатие, загрузку, отправку или удаление вслепую. "
+        tail="Сверь текущий редактор, вложение и очередь/результат. Продолжай только с подтверждённого состояния. Если исход неясен, остановись и сообщи точный блокер."
+    data["hint"]=intro+guide+tail
+    data["next"]=data["hint"]
+
+VK_HELP["recovery"]="Если browser_timeout_no_retry или slot_changed_after_upload: выполните next_tool с next_arguments. После таймаута НЕ повторять изменения; после выбора файла НЕ загружать повторно; читать тот же слот, проверять текущий редактор, обработку и очередь."
+for _n675 in ("browser_slot_read","browser_slot_click","browser_slot_file_upload","browser_slot_find","browser_slot_type","browser_slot_paste_text"):
+    TOOLS[_n675]["description"]+=" For browser_timeout_no_retry or slot_changed_after_upload follow next_tool/next_arguments; never replay an uncertain write or attachment."
 
 class Endpoint(ThreadingHTTPServer):
     daemon_threads=True
@@ -1027,6 +1125,8 @@ class Handler(BaseHTTPRequestHandler):
                     data["hint"]="Для вкладок без группы доступны browser_page, browser_read и browser_tab_find. Для изменений используйте именованную группу." if any(t.get("tab_id","").startswith("ordinary:owner:") for t in data["tabs"]) else "browser_page(action=controls,tab_id,query optional) → browser_action(tab_id,ref,action). Use exact ref, verify effect. For long lists use next as offset."
                 if name=="browser_page" and cmd.get("tab_id","").startswith("ordinary:owner:") and data.get("ok"):
                     data["hint"]="Вкладка без группы. Используйте browser_page и browser_tab_find для чтения. Для действий нужна именованная группа."
+                enrich_vk671(name,cmd,data)
+                enrich_recovery675(name,cmd,data)
                 recent.append(time.strftime("%H:%M:%S")+" "+str(cmd.get("action",name))+" "+("OK" if data.get("ok") else str(data.get("error","failed"))[:60]))
                 if name=="browser_groups" and data.get("ok"):data["mcp"]={"version":VERSION,"tools":list(TOOLS),"count":len(TOOLS)}
                 # Preserve the already-connected browser_read tool for ChatGPT.

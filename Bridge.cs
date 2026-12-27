@@ -890,6 +890,101 @@ return bad('delete_result_unconfirmed',{submitted:true,delete_for_all:true,verif
         }
     }
 
+    // Exact wall post deletion: inspect, prepare menu, one-time confirmation.
+    readonly string wallDelete668Store="__vkwall668"+Guid.NewGuid().ToString("N");
+    async Task<Dictionary<string,object>> WallDelete668(string id,string key,string command){
+        if(!key.StartsWith("vk:")||paused57||!System.Text.RegularExpressions.Regex.IsMatch(command,@"^@vk:(?:post-delete:-[1-9][0-9]{0,15}_[1-9][0-9]{0,15}|post-delete-(?:prepare|confirm|cancel):-[1-9][0-9]{0,15}_[1-9][0-9]{0,15}:[a-f0-9]{24})\z"))return BridgeError(id,"vk_wall_delete_invalid_command");
+        WebView2 v;CoreWebView2 core;
+        if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out v,out core))return BridgeError(id,"slot_not_open");
+        var url=core.Source;
+        if(core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,url))return BridgeError(id,"vk_profile_mismatch");
+        using(var surface=new BridgeSlotSurface(frames[key],selected!=key||frames[key].Visibility!=Visibility.Visible)){
+            if(selected!=key)await Task.Delay(220);
+            string script=@"(async()=>{
+const [_,op,pid,ref]=COMMAND.split(':'),key=STORE,group=pid.slice(1).split('_')[0],page=location.href;
+const bad=(reason,extra={})=>({ok:false,error:'vk_wall_delete_unverified',reason,post_id:pid,...extra});
+const norm=s=>(s||'').replace(/\s+/g,' ').trim();
+const vis=e=>!!e&&e.isConnected&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[aria-hidden=true],[inert]');
+const sole=a=>a.length===1?a[0]:null;
+const all=(root,sel)=>[...root.querySelectorAll(sel)].filter(vis);
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const poll=async f=>{for(let i=0;i<20;i++){let x=f();if(x)return x;await delay(100)}return null};
+const selector='[data-post-id],[id^=post],article,[data-testid=post]';
+const deny='[data-suggested-post-id],[id^=suggest],[data-comment-id],[id^=reply],[class*=Comment],[class*=Repost],[class*=CopyPost],[class*=Recommend],[data-ad-id]';
+const direct=e=>[e.getAttribute('data-post-id'),(e.id.match(/^post(-[1-9]\d*_[1-9]\d*)$/)||[])[1]].filter(x=>/^-[1-9]\d*_[1-9]\d*$/.test(x||''));
+const ids=e=>{let ds=new Set(direct(e));if(ds.size)return ds;for(let a of e.querySelectorAll('a[href*=""/wall""]')){let m=a.pathname.match(/^\/wall(-[1-9]\d*_[1-9]\d*)$/);if(m&&a.origin===location.origin&&a.closest(selector)===e&&!a.closest(deny))ds.add(m[1])}return ds};
+const roots=()=>{let allIds=new Map();for(let e of all(document,selector)){if(e.closest(deny))continue;let ns=ids(e);if(ns.size!==1)continue;let n=[...ns][0];if(!allIds.has(n))allIds.set(n,[]);allIds.get(n).push(e)}for(let [n,arr] of allIds){let outer=arr.filter(x=>!arr.some(y=>x!==y&&y.contains(x)));allIds.set(n,outer.length===1?outer:arr)}return allIds};
+const exact=()=>sole(roots().get(pid)||[]);
+const admin=()=>all(document,'a[href]').some(a=>a.origin===location.origin&&norm(a.innerText)==='Управление'&&(a.pathname===location.pathname.replace(/\/$/,'')+'/settings'||new RegExp('^/(club|public)'+group+'\\b').test(a.pathname)));
+const groupRoot=()=>[...roots().keys()].some(n=>n.startsWith('-'+group+'_'));
+const inGroup=()=>location.href===page&&['vk.ru','vk.com'].includes(location.hostname)&&!location.search&&!/\/(?:im|feed|wall|suggest|archive)(?:\/|$)/i.test(location.pathname)&&admin()&&groupRoot();
+if(!inGroup())return bad('wrong_group_or_admin_not_proven');
+const body=e=>norm(e?.innerText).replace(/\b\d+\s*(?:сек|мин|час|дн)\.?\s*назад\b/g,'<time>');
+const menus=()=>all(document,'[role=dialog],[role=menu],[role=alertdialog],[aria-modal=true]').filter(e=>norm(e.innerText));
+const actions=root=>all(root,'button,[role=button],[aria-haspopup]').filter(e=>[e.ariaLabel,e.title,e.innerText].some(t=>norm(t)==='Действия')&&(!e.closest('[data-post-id]')||direct(e.closest('[data-post-id]')).includes(pid))&&!e.disabled&&!e.closest(deny));
+const deleteButton=m=>sole(all(m,'button,[role=button],[role=menuitem]').filter(e=>['Удалить','Удалить запись'].includes(norm(e.innerText))&&!e.disabled&&e.ariaDisabled!=='true'));
+const menuOk=m=>m&&((m.getAttribute('role')==='dialog'&&norm(m.ariaLabel)==='Действия')||m.getAttribute('role')==='menu')&&norm(m.innerText).includes('Редактировать')&&!!deleteButton(m);
+const token=()=>crypto.randomUUID().replaceAll('-','').slice(0,24);
+let state=window[key]||(window[key]={listing:null,prepared:null});
+const root=exact();
+if(op==='post-delete'){
+ if(menus().length)return bad('existing_menu_or_dialog');
+ if(!root||!body(root)||!sole(actions(root)))return bad('post_or_menu_not_unique');
+ let r=token();state.listing={page,pid,root,text:body(root),ref:r,until:Date.now()+120000};state.prepared=null;
+ return {ok:true,stage:'inspect_only',post_id:pid,url:location.origin+'/wall'+pid,post_text:root.innerText,prepare_element_id:['@vk','post-delete-prepare',pid,r].join(':'),deleted:false}
+}
+const saved=state.listing;
+const same=()=>inGroup()&&root&&exact()===root&&root===saved?.root&&body(root)===saved.text&&saved.page===page&&saved.pid===pid&&saved.until>Date.now();
+if(op==='post-delete-prepare'){
+ if(!saved||saved.ref!==ref||!same()||menus().length||state.prepared)return bad('stale_listing_or_existing_dialog');
+ const b=sole(actions(root));if(!b)return bad('post_menu_unavailable');
+ b.scrollIntoView({block:'center',inline:'nearest'});await delay(100);
+ if(!same()||sole(actions(root))!==b||menus().length)return bad('target_changed');
+ b.click();
+ const m=await poll(()=>sole(menus().filter(menuOk)));
+ if(!m||menus().length!==1||!same()||sole(actions(root))!==b)return bad('target_menu_unproven');
+ const del=deleteButton(m),r=token();
+ if(!del)return bad('delete_not_available');
+ state.prepared={page,pid,root,b,m,del,r,menuText:norm(m.innerText),until:Date.now()+45000};
+ return {ok:true,stage:'prepared_only',post_id:pid,url:location.origin+'/wall'+pid,post_text:root.innerText,action:norm(del.innerText),confirm_element_id:['@vk','post-delete-confirm',pid,r].join(':'),cancel_element_id:['@vk','post-delete-cancel',pid,r].join(':'),expires_seconds:45,deleted:false}
+}
+const p=state.prepared;
+if(!saved||!p||p.pid!==pid||p.r!==ref||p.page!==page||p.until<Date.now()||!same()||sole(menus())!==p.m||!menuOk(p.m)||norm(p.m.innerText)!==p.menuText||sole(actions(root))!==p.b||deleteButton(p.m)!==p.del)return bad('stale_confirmation');
+if(op==='post-delete-cancel'){state.prepared=null;state.listing=null;p.b.click();await delay(180);return {ok:!vis(p.m),cancelled:!vis(p.m),deleted:false}}
+if(op!=='post-delete-confirm')return bad('unknown_operation');
+const anchors=[...roots()].filter(([n,a])=>n!==pid&&n.startsWith('-'+group+'_')&&a.length===1).map(([n,a])=>({n,e:a[0]}));
+const original=body(root);
+state.prepared=null;state.listing=null;
+p.del.click();
+for(let i=0;i<28;i++){
+ await delay(180);
+ if(location.href!==page)return bad('navigation_after_submit',{submitted:true,verified:false,do_not_retry:true});
+ let d=sole(menus().filter(e=>e!==p.m&&/удалить (?:запись|пост)/i.test(norm(e.innerText))&&/действительно|уверены|подтвердите/i.test(norm(e.innerText))));
+ if(d){
+  let b=deleteButton(d);
+  if(!b||menus().length!==1||!inGroup()||exact()!==root||body(root)!==original)return bad('confirm_dialog_unproven',{submitted:true,verified:false,do_not_retry:true});
+  b.click();await delay(220);break
+ }
+ let x=exact(),a=anchors.some(v=>(roots().get(v.n)||[]).includes(v.e)&&vis(v.e));
+ if(a&&!vis(p.m)&&(!x||/\bзапись удалена\b/i.test(body(x))||/\bпост удал[её]н\b/i.test(body(x))||norm(x.innerText)==='Восстановить'))return {ok:true,post_id:pid,submitted:true,verified:true,deleted:true,verification:'same_wall_target_removed_neighbor_present',do_not_retry:true}
+}
+for(let i=0;i<20;i++){
+ await delay(180);let x=exact(),a=anchors.some(v=>(roots().get(v.n)||[]).includes(v.e)&&vis(v.e));
+ if(location.href===page&&a&&!vis(p.m)&&(!x||/запись удалена|пост удал[её]н/i.test(body(x))||norm(x.innerText)==='Восстановить'))return {ok:true,post_id:pid,submitted:true,verified:true,deleted:true,verification:'same_wall_target_removed_neighbor_present',do_not_retry:true}
+}
+return bad('result_unconfirmed_check_wall_no_retry',{submitted:true,verified:false,do_not_retry:true});
+})()".Replace("COMMAND",json.Serialize(command)).Replace("STORE",json.Serialize(wallDelete668Store+key));
+            try{
+                var task=core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression=script,awaitPromise=true,returnByValue=true}));
+                if(await Task.WhenAny(task,Task.Delay(14000))!=task)return BridgeError(id,"vk_wall_delete_timeout_check_wall_no_retry");
+                var o=json.Deserialize<Dictionary<string,object>>(await task);
+                if(core.Source!=url||paused57||o.ContainsKey("exceptionDetails"))return BridgeError(id,"vk_wall_delete_changed_check_wall_no_retry");
+                var x=(Dictionary<string,object>)((Dictionary<string,object>)o["result"])["value"];
+                x["id"]=id;x["slot_id"]=key;x["profile"]=key.Split(':')[1];return x;
+            }catch{return BridgeError(id,"vk_wall_delete_failed_check_wall_no_retry");}
+        }
+    }
+
     async Task<Dictionary<string,object>> Media57(string id,string key,string query){
         WebView2 v;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out v,out core))return BridgeError(id,"slot_not_open");
@@ -1209,12 +1304,36 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
          if(!m.Success||!Guid.TryParseExact(m.Groups[1].Value,"D",out g))return "";
          using(var sha=System.Security.Cryptography.SHA256.Create())return "chat-"+BitConverter.ToString(sha.ComputeHash(g.ToByteArray()),0,16).Replace("-","").ToLowerInvariant();
      }
-     private Dictionary<string,object> BridgeTabs(string id,AgentWorkspace w){
+     // Expose only a recognized ChatGPT conversation path. Entire URL query,
+    // fragment, userinfo and arbitrary website paths remain private.
+    private static bool SafeChatPath669(string value){
+        Uri u; Guid g;
+        if(!Uri.TryCreate(value,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||u.Host!="chatgpt.com"||u.UserInfo!="")return false;
+        var m=System.Text.RegularExpressions.Regex.Match(u.AbsolutePath,@"^/(?:g/g-p-[a-fA-F0-9]{32}(?:-[a-zA-Z0-9_-]{1,100})?/)?c/([a-fA-F0-9-]{36})/?$");
+        return m.Success&&Guid.TryParseExact(m.Groups[1].Value,"D",out g);
+    }
+    private static string SafeTabAddress669(string value){
+        Uri u;if(!Uri.TryCreate(value,UriKind.Absolute,out u)||(u.Scheme!="http"&&u.Scheme!="https")||u.UserInfo!="")return "";
+        return SafeChatPath669(value)?u.GetLeftPart(UriPartial.Authority)+u.AbsolutePath:u.GetLeftPart(UriPartial.Authority)+"/";
+    }
+    private static bool SameSiteRoot669(Uri requested,string value){
+        Uri actual;if(!Uri.TryCreate(value,UriKind.Absolute,out actual)||actual.Scheme!="https"||actual.UserInfo!=""||!actual.IsDefaultPort||!requested.IsDefaultPort)return false;
+        if(String.Equals(actual.Host,requested.Host,StringComparison.OrdinalIgnoreCase))return true;
+        Func<string,bool> pin=h=>h=="pinterest.com"||h.EndsWith(".pinterest.com",StringComparison.OrdinalIgnoreCase);
+        return pin(actual.Host)&&pin(requested.Host);
+    }
+    private static string CurrentSource669(PublicAgentTab t){
+        return t.View!=null&&t.View.CoreWebView2!=null&&!String.IsNullOrWhiteSpace(t.View.CoreWebView2.Source)&&t.View.CoreWebView2.Source!="about:blank"?t.View.CoreWebView2.Source:t.Url;
+    }
+    private static string TabUrlScope669(PublicAgentTab t){
+        return t.State=="loaded"&&t.View!=null&&t.View.CoreWebView2!=null&&SafeChatPath669(t.View.CoreWebView2.Source)?"current_chat":t.State=="restored"?"stored_not_live":"origin_only";
+    }
+    private Dictionary<string,object> BridgeTabs(string id,AgentWorkspace w){
         return new Dictionary<string,object>{
             {"id",id},{"ok",true},{"group",w.Label},
             {"tabs",publicAgentTabs.Values.Where(t=>t.Workspace==w.Id)
                 .Select(t=>new Dictionary<string,object>{
-                    {"tab_id",t.Id},{"url",Uri.TryCreate(t.Url,UriKind.Absolute,out var u)?u.GetLeftPart(UriPartial.Authority)+"/":""},
+                    {"tab_id",t.Id},{"url",SafeTabAddress669(CurrentSource669(t))},{"url_scope",TabUrlScope669(t)},
                     {"state",t.State},{"last_navigation",Navigation619(t)},{"chat_ref",t.View==null||t.View.CoreWebView2==null?"":ChatRef45(t.View.CoreWebView2.Source)},{"active_in_group",w.SelectedId==t.Id},
                     {"agent_opened",agentBridgeOpened.Contains(t.Id)}
                 }).ToArray()}
@@ -1247,9 +1366,10 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
     private async Task<Dictionary<string,object>> BridgeOpenTab(string id,AgentWorkspace group,string address,bool forceNew=false){
         Uri url;
         if(!OwnerUrl(address,out url)||url.Scheme!="https")return BridgeError(id,"invalid_https_url");
+        if(MessengerBlocked672(url.AbsoluteUri))return MessengerDenied672(id,MessengerService672(url.AbsoluteUri));
         if(group.Busy||group.Closed)return BridgeError(id,"group_busy");
         var existing=publicAgentTabs.Values.FirstOrDefault(t=>t.Workspace==group.Id &&
-            String.Equals(t.Url,url.AbsoluteUri,StringComparison.OrdinalIgnoreCase));
+            String.Equals(CurrentSource669(t),url.AbsoluteUri,StringComparison.OrdinalIgnoreCase));
         if(!forceNew&&existing!=null){
             agentBridgeOpened.Add(existing.Id);
             if(SelectedOrdinaryTab()!=existing)AgentTabVisibility(existing,false);
@@ -1258,6 +1378,21 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
             }
             return new Dictionary<string,object>{{"id",id},{"ok",true},{"tab_id",existing.Id},
                 {"group",group.Label},{"reused",true},{"state",existing.State}};
+        }
+        // A root-site request is a request to open the site, not a new copy.
+        // ChatGPT conversations still use exact URL; a root request must not
+        // silently pick one of many working chats. Never navigate a reused tab.
+        if(!forceNew&&url.AbsolutePath=="/"&&url.Query==""&&url.Fragment==""&&url.Host!="chatgpt.com"){
+            var same=publicAgentTabs.Values.Where(t=>t.Workspace==group.Id&&SameSiteRoot669(url,CurrentSource669(t))).ToArray();
+            if(same.Length==1){
+                var existingSite=same[0];
+                agentBridgeOpened.Add(existingSite.Id);
+                if(SelectedOrdinaryTab()!=existingSite)AgentTabVisibility(existingSite,false);
+                await Reconcile619(existingSite);
+                if(existingSite.State=="restored"){var ignored=EnsurePublicTab(existingSite);}
+                return new Dictionary<string,object>{{"id",id},{"ok",true},{"tab_id",existingSite.Id},{"group",group.Label},{"reused",true},{"reuse_reason","same_site_root"},{"state",existingSite.State},{"url",SafeTabAddress669(CurrentSource669(existingSite))}};
+            }
+            if(same.Length>1)return new Dictionary<string,object>{{"id",id},{"ok",false},{"error","site_already_open_multiple_tabs"},{"tab_ids",same.Select(t=>t.Id).ToArray()}};
         }
         if(publicAgentTabs.Values.Count(t=>t.Manual)>=32)return BridgeError(id,"tab_limit_32");
         string suffix=Guid.NewGuid().ToString("N");
@@ -1377,7 +1512,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         page.TryGetValue("account_ui",out hints);page.TryGetValue("visible_buttons",out buttons);
         return new Dictionary<string,object>{{"id",id},{"ok",true},{"tab_id",tabId},
             {"group",agentWorkspaces.ContainsKey(group)?agentWorkspaces[group].Label:group},
-            {"title",Convert.ToString(title)},{"chat_ref",ChatRef45(original)},{"host",Convert.ToString(host)},
+            {"title",Convert.ToString(title)},{"chat_ref",ChatRef45(original)},{"url",SafeTabAddress669(original)},{"url_scope",SafeChatPath669(original)?"current_chat":"origin_only"},{"host",Convert.ToString(host)},
             {"text",new string(Convert.ToString(body).Take(6000).ToArray())},{"truncated",Convert.ToString(body).Length>6000},{"continue_with","browser_page: read, offset 6000"},{"sensitive_inputs_present",sensitive??false},
             {"account_ui",hints??new object[0]},{"visible_buttons",buttons??new object[0]}};
     }
@@ -2023,10 +2158,85 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
        }catch(Exception ex){var r=BridgeError(id,"article_step_failed");r["step"]=step;r["detail"]=ex.Message;return r;}
       }
     }
+
+
+    private static string VkOpenTarget671(string before,string group){
+        Uri u;
+        if(!System.Text.RegularExpressions.Regex.IsMatch(group??"",@"^[1-9][0-9]{0,15}$")||
+            !Uri.TryCreate(before,UriKind.Absolute,out u)||u.Scheme!="https"||!String.IsNullOrEmpty(u.UserInfo)||
+            !(u.Host=="vk.ru"||u.Host=="vk.com"||u.Host=="www.vk.ru"||u.Host=="www.vk.com"))return "";
+        return u.GetLeftPart(UriPartial.Authority)+"/club"+group;
+    }
+    private static string VkGroupId670(string address) {
+        Uri u;
+        if(!Uri.TryCreate(address,UriKind.Absolute,out u)||u.Scheme!="https"||!String.IsNullOrEmpty(u.UserInfo)||
+            !(u.Host=="vk.ru"||u.Host=="vk.com"||u.Host=="www.vk.ru"||u.Host=="www.vk.com"))return "";
+        var m=System.Text.RegularExpressions.Regex.Match(u.AbsolutePath,@"^/(?:club|public|wall-)([1-9][0-9]{0,15})/?$");
+        return m.Success?m.Groups[1].Value:"";
+    }
+    private static bool ExpectedVkClipUpload670(string before,string after) {
+        string group=VkGroupId670(before);Uri u;
+        if(group==""||!Uri.TryCreate(after,UriKind.Absolute,out u)||u.Scheme!="https"||!String.IsNullOrEmpty(u.UserInfo)||
+            !(u.Host=="vk.ru"||u.Host=="vk.com"||u.Host=="www.vk.ru"||u.Host=="www.vk.com"))return false;
+        return u.AbsolutePath=="/clips/upload-"+group||u.AbsolutePath=="/clips/upload-"+group+"/";
+    }
+    private const string VkCalVisible670=@"(()=>{const v=e=>!!e&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible';return [...document.querySelectorAll('input[aria-label]')].some(e=>v(e)&&/^(Изменить час|Change hour)$/i.test(e.getAttribute('aria-label')||''))&&[...document.querySelectorAll('input[aria-label]')].some(e=>v(e)&&/^(Изменить минуту|Change minute)$/i.test(e.getAttribute('aria-label')||''));})()";
+
+    // Calendar dismissal must not use Escape: VK post editor interprets it as close draft.
+    private const string VkScheduleLabels671=@"(()=>{const v=e=>e.isConnected&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+        const clean=e=>(e.innerText||e.textContent||'').replace(/\s+/g,' ').trim();
+        const btn=[...document.querySelectorAll('button,[role=button]')].filter(v);
+        return {submit:btn.filter(e=>/^(Запланировать публикацию|Добавить в очередь)$/i.test(clean(e))).map(clean),
+        date:btn.filter(e=>/(?:Завтра|Сегодня|\d{1,2}\s+[а-яё]{3,})\s+в\s+\d{1,2}:\d{2}/i.test(clean(e))).map(clean).slice(0,4),
+        warning:[...document.querySelectorAll('[role=dialog],.popup,.popup-container')].filter(v).some(e=>/Сохранить черновик\?|Черновик нельзя создать с датой публикации/.test(clean(e))||/Если начать заново, черновик удалится/.test(clean(e)))};
+    })()";
+    private const string VkOutsideCal671=@"(()=>{const v=e=>e.isConnected&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+        const clean=e=>(e.innerText||e.textContent||'').replace(/\s+/g,' ').trim();
+        const interactive='button,a,input,textarea,select,[role=button],[role=link],[role=menuitem],[role=tab],[contenteditable=true],label,[onclick]';
+        const submit=[...document.querySelectorAll('button,[role=button]')].filter(e=>v(e)&&/^(Запланировать публикацию|Добавить в очередь)$/i.test(clean(e)));
+        if(submit.length!==1)return {ok:false,reason:'schedule_button_not_unique'};
+        const isPost=clean(submit[0])==='Добавить в очередь';
+        const dialog=submit[0].closest('[role=dialog]');
+        const labels=isPost?['Настройки']:['Клип загружен и обработан','Публикация клипа'];
+        for(const label of labels){
+            const matches=[...document.querySelectorAll('h1,h2,h3,h4,div,span,p')].filter(e=>v(e)&&clean(e)===label&&!e.closest(interactive)&&
+                (!dialog||dialog.contains(e))&&![...e.children].some(c=>v(c)&&clean(c)===label));
+            const safe=[];
+            for(const e of matches){
+                const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+                if(x<1||y<1||x>=innerWidth-1||y>=innerHeight-1)continue;
+                const hit=document.elementFromPoint(x,y);
+                if(!hit||!e.contains(hit)||hit.closest(interactive))continue;
+                safe.push({x,y,label});
+            }
+            if(safe.length===1)return {ok:true,...safe[0]};
+        }
+        return {ok:false,reason:'no_unique_noninteractive_heading'};
+    })()";
+    private async Task<Dictionary<string,object>> VkCalendarClose671(string id,string key,CoreWebView2 core){
+        string before=core.Source;
+        if(!key.StartsWith("vk:")||core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,before))
+            return BridgeError(id,"vk_wrong_slot_profile");
+        var prior=json.Deserialize<Dictionary<string,object>>(await core.ExecuteScriptAsync(VkScheduleLabels671));
+        if(await core.ExecuteScriptAsync(VkCalVisible670)!="true")
+            return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"calendar_closed",true},{"dispatched",false},{"message_sent",false},{"next","Verify the existing date and active scheduling button; no action performed."}};
+        var point=json.Deserialize<Dictionary<string,object>>(await core.ExecuteScriptAsync(VkOutsideCal671));
+        if(point==null||!true.Equals(point["ok"]))
+            return new Dictionary<string,object>{{"id",id},{"ok",false},{"error","vk_calendar_safe_target_missing"},{"action_performed",false},{"message_sent",false},{"detail",point},{"next","Calendar remains open. Do not send Escape or click outside the editor. Inspect screenshot; close with a click on the static Settings heading, then verify the editor still exists."}};
+        double x=Convert.ToDouble(point["x"]),y=Convert.ToDouble(point["y"]);
+        await Mouse4(core,"mousePressed",x,y,1,1);
+        await Mouse4(core,"mouseReleased",x,y,0,1);
+        await Task.Delay(350);
+        bool closed=core.Source==before&&await core.ExecuteScriptAsync(VkCalVisible670)=="false";
+        var after=json.Deserialize<Dictionary<string,object>>(await core.ExecuteScriptAsync(VkScheduleLabels671));
+        bool retained=prior!=null&&after!=null&&!true.Equals(after["warning"])&&json.Serialize(prior["submit"])==json.Serialize(after["submit"])&&json.Serialize(after["submit"])!="[]";
+        bool dateSame=prior!=null&&after!=null&&json.Serialize(prior["date"])==json.Serialize(after["date"]);
+        return new Dictionary<string,object>{{"id",id},{"ok",closed&&retained&&dateSame},{"slot_id",key},{"calendar_closed",closed},{"form_retained",retained},{"date_unchanged",dateSame},{"action_performed",true},{"message_sent",false},{"clicked_heading",point["label"]},{"before",prior},{"after",after},{"next",closed&&retained&&dateSame?"Read selected date/time and find a fresh schedule button; submit once then verify queue.":"Stop: calendar or editor state changed; do not submit or retry blindly."}};
+    }
     private async Task<Dictionary<string,object>> BridgeSlotFind(string id,string key,string query)
     {
         if(String.IsNullOrWhiteSpace(query)||query.Length>200)return BridgeError(id,"invalid_query");
-        if(query.StartsWith("@vk:post-media")||query.StartsWith("@vk:post-file"))return await Scoped664(id,key,query);if(query.StartsWith("@vk:dm"))return await Dm666(id,key,query);if(query=="@media"||query.StartsWith("@seek:")||query.StartsWith("@file:"))return await Media57(id,key,query);
+        if(query.StartsWith("@vk:post-media")||query.StartsWith("@vk:post-file"))return await Scoped664(id,key,query);if(query.StartsWith("@vk:dm"))return await Dm666(id,key,query);if(query.StartsWith("@vk:post-delete"))return await WallDelete668(id,key,query);if(query=="@media"||query.StartsWith("@seek:")||query.StartsWith("@file:"))return await Media57(id,key,query);
         if(query=="@downloads"){
             foreach(var j in jobs5.Where(x=>x.tab=="slot:"+key&&x.state=="waiting"&&x.until<DateTime.UtcNow))j.state="not_started";
             return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"jobs",jobs5.Where(x=>x.tab=="slot:"+key).Reverse().Take(20).Select(x=>new{x.id,x.state,x.bytes,x.name,x.error,path=x.state=="completed"?x.path:null}).ToArray()}};
@@ -2059,6 +2269,11 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                 const overlaySelector='[role=dialog],.modal,[class*=modalContainer],[aria-modal=true],.popup,.popup-container,.media-editor,.send-file-popup,.chat-input-attached-media';
                 const overlays=[...document.querySelectorAll(overlaySelector)].filter(visible);
                 const active=document.activeElement;
+                if(/(^|\.)vk\.(ru|com)$/.test(location.hostname) && (q==='@vk:calendar-close'||q==='закрыть календарь')){
+                    const hour=[...document.querySelectorAll('input[aria-label]')].find(e=>visible(e)&&/^(Изменить час|Change hour)$/i.test(e.getAttribute('aria-label')||''));
+                    const minute=[...document.querySelectorAll('input[aria-label]')].find(e=>visible(e)&&/^(Изменить минуту|Change minute)$/i.test(e.getAttribute('aria-label')||''));
+                    return {matches:hour&&minute?[{element_id:'@vk:calendar-close',tag:'button',role:'button',text:'Закрыть календарь',aria:'Закрыть календарь',editable:false,modal:true}]:[],count:hour&&minute?1:0,calendar_open:!!(hour&&minute),modal_count:overlays.length};
+                }
                 if(q==='@viewport'||q.startsWith('@zoom:')||q.startsWith('@posts')){
  const root=document.documentElement;
  const info={width:innerWidth,height:innerHeight,client_width:root.clientWidth,scroll_width:root.scrollWidth,scale:devicePixelRatio,scroll_x:scrollX,modal_count:overlays.length,url:location.href.slice(0,512)};
@@ -2109,12 +2324,12 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                 }
                 const all=[...new Set([active,
                      ...(location.hostname==='web.telegram.org'?document.querySelectorAll('.btn-menu-item,[role=menuitem],.MenuItem,.menu-item,[role=menu] button,.bubble.menu-item'):[]),
-                    ...overlays.flatMap(x=>[x,...x.querySelectorAll('button,a,input,textarea,[contenteditable],[role=button],[role=textbox],[aria-label],[placeholder],[aria-placeholder],[data-placeholder],[title]')]),
-                    ...document.querySelectorAll('button,a,input,textarea,[contenteditable],[role=button],[role=textbox],[aria-label],[placeholder],[aria-placeholder],[data-placeholder],[title]')
+                    ...overlays.flatMap(x=>[x,...x.querySelectorAll('button,a,input,textarea,[contenteditable],[role=button],[role=textbox],[role=tab],[role=gridcell],[role=option],[role=menuitem],[tabindex],[aria-label],[placeholder],[aria-placeholder],[data-placeholder],[title]')]),
+                    ...document.querySelectorAll('button,a,input,textarea,[contenteditable],[role=button],[role=textbox],[role=tab],[role=gridcell],[role=option],[role=menuitem],[tabindex],[aria-label],[placeholder],[aria-placeholder],[data-placeholder],[title]')
                 ])].filter(visible);
                 const out=[];
                 for(const e of all){
-                    if(e.matches('input[type=password],input[type=hidden]'))continue;
+                    if(e.matches('input[type=password],input[type=hidden],:disabled,[aria-disabled=true]'))continue;
                     const edit=isEditable(e);
                     const modal=e.closest(overlaySelector);
                     const attr=clean(e.getAttribute('placeholder')||e.getAttribute('aria-placeholder')||e.getAttribute('data-placeholder')||e.getAttribute('data-text')||e.getAttribute('data-empty-text'),150);
@@ -2129,7 +2344,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                         }
                     }
                     const alias=edit&&modal&&/send photo|send video|caption|подпис|отправить фото/i.test(modal.innerText||'')?'caption add a caption подпись': '';
-                    const d={tag:e.tagName.toLowerCase(),role:clean(e.getAttribute('role'),40),text:clean(e.innerText,150),
+                    const d={tag:e.tagName.toLowerCase(),role:clean(e.getAttribute('role'),40),text:clean(e.innerText||((e.matches('[role=gridcell],[role=tab]'))?e.textContent:''),150),
                         aria:clean(e.getAttribute('aria-label'),130),placeholder:attr||clean(inherited,130),title:clean(e.getAttribute('title'),110),
                         type:clean(e.getAttribute('type'),30),editable:edit,active:e===active,modal:!!modal};
                     if(location.hostname==='web.telegram.org'&&e.matches('.btn-menu-item,[role=menuitem],.MenuItem,.menu-item,[role=menu] button,.bubble.menu-item')){
@@ -2140,7 +2355,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                     let eid=e.getAttribute('data-neona-mcp-id');if(!/^neona-[a-f0-9]{10}-[0-9]+$/.test(eid||'')){eid=prefix+(out.length+1);e.setAttribute('data-neona-mcp-id',eid)}
                     d.element_id=eid;out.push(d);if(out.length>=25)break;
                 }
-                const rank69=d=>[d.text,d.title,d.aria,d.placeholder].some(v=>v.toLowerCase()===q)?100:d.modal?50:d.editable||d.tag==='button'||d.tag==='a'?20:0;
+                const rank69=d=>[d.text,d.title,d.aria,d.placeholder].some(v=>v.toLowerCase()===q)?100+(['tab','gridcell','option'].includes(d.role)?15:0):d.modal?50:d.editable||d.tag==='button'||d.tag==='a'||['tab','gridcell'].includes(d.role)?20:0;
                 out.sort((a,b)=>rank69(b)-rank69(a));
                 return {matches:out,count:out.length,active_editable:isEditable(active)&&visible(active),modal_count:overlays.length};
             })()".Replace("__PREFIX__",json.Serialize(prefix)).Replace("__QUERY__",json.Serialize(query.Trim()));
@@ -2162,7 +2377,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
         WebView2 view;CoreWebView2 core;
         if(!await BridgeEnsureSlotReady(key)||!BridgeSlotReady(key,out view,out core))return BridgeError(id,"slot_not_open");
         if(key.StartsWith("telegram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@tg:(?:calendar|queue|(?:pick|confirm):[0-9a-f]{12})$"))return await Article36(id,key,core,elementId.Substring(4),normal:true);
-        if(elementId.StartsWith("@vk:dm-"))return await Dm666(id,key,elementId);if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:(?:managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:pin|delete):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,elementId);if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
+        if(elementId.StartsWith("@vk:dm-"))return await Dm666(id,key,elementId);if(elementId.StartsWith("@vk:post-delete-"))return await WallDelete668(id,key,elementId);if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:(?:managed|more|[1-9][0-9]{0,15}:(?:focus|nostory|compose|post|publish|(?:pin|delete):[1-9][0-9]{0,15}|remove:[1-9][0-9]{0,15}:[1-9][0-9]{0,15}))$"))return await Vk654(id,key,core,elementId);if(key.StartsWith("telegram:")&&elementId.StartsWith("@article:"))return await Article36(id,key,core,elementId.Substring(9));
           if(key.StartsWith("instagram:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^https://(?:www[.])?instagram[.]com/(?:p|reel|tv)/[A-Za-z0-9_-]{1,48}/?$")){
  var target="https://www.instagram.com/"+new Uri(elementId).AbsolutePath.Trim('/')+"/";
  if(!WorkingUrlAllowed(key,target)||core.Profile.ProfileName!=key.Replace(':','-'))return BridgeError(id,"profile_mismatch");
@@ -2179,7 +2394,37 @@ bool temporary=selected!=key||frames[key].Visibility!=Visibility.Visible;
         using(var surface=new BridgeSlotSurface(frames[key],temporary))
         {
             if(temporary)await Task.Delay(180);
-            string eid=json.Serialize(elementId);
+            
+
+            if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:open:[1-9][0-9]{0,15}$")){
+                string group=elementId.Substring(9);
+                string before=core.Source, dest=VkOpenTarget671(before,group);
+                if(dest==""||core.Profile.ProfileName!=key.Replace(':','-')||!WorkingUrlAllowed(key,dest))
+                    return BridgeError(id,"vk_wrong_slot_profile");
+                if(new Uri(before).AbsolutePath.StartsWith("/clips/upload-",StringComparison.OrdinalIgnoreCase))
+                    return BridgeError(id,"vk_clip_draft_present");
+                if(await core.ExecuteScriptAsync(@"(()=>{const v=e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible';return [...document.querySelectorAll('[role=dialog],.popup,.popup-container')].some(v)||[...document.querySelectorAll('[contenteditable=true],textarea')].filter(v).some(e=>(e.innerText||e.value||'').trim());})()")=="true")
+                    return BridgeError(id,"vk_dialog_or_draft_present");
+                if(VkGroupId670(before)==group&&new Uri(before).AbsolutePath=="/club"+group)
+                    return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"reused",true},{"url",before},{"next","Read slot and verify management permissions."}};
+                core.Navigate(dest);
+                return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"navigation_requested",true},{"url",dest},{"next","Read this same slot, verify exact group and management permissions; do not open an ordinary VK tab."}};
+            }
+            if(key.StartsWith("vk:")&&elementId=="@vk:calendar-close"){
+                return await VkCalendarClose671(id,key,core);
+            }
+            if(key.StartsWith("vk:")&&System.Text.RegularExpressions.Regex.IsMatch(elementId,@"^@vk:clips:[1-9][0-9]{0,15}$")){
+                string group=elementId.Substring(10);string before=core.Source;
+                if(VkGroupId670(before)!=group||core.Profile.ProfileName!=key.Replace(':','-'))
+                    return BridgeError(id,"vk_wrong_group");
+                if(await core.ExecuteScriptAsync(@"(()=>{const v=e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible';return [...document.querySelectorAll('[role=dialog],.popup,.popup-container')].some(v)||[...document.querySelectorAll('[contenteditable=true],textarea')].filter(v).some(e=>(e.innerText||e.value||'').trim());})()")=="true")
+                    return BridgeError(id,"vk_dialog_or_draft_present");
+                var uri=new Uri(before);string dest=uri.GetLeftPart(UriPartial.Authority)+"/club"+group+"?act=s&id="+group+"#section=short_videos";
+                if(!WorkingUrlAllowed(key,dest))return BridgeError(id,"vk_navigation_denied");
+                core.Navigate(dest);
+                return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"navigation_requested",true},{"url",dest},{"next","Read current clip section and verify owner group; no content changed."}};
+            }
+string eid=json.Serialize(elementId);
             // Поиск по стене ВК. Enter разрешён только в указанном поле поиска постов.
             if(key.StartsWith("vk:") && elementId.StartsWith("@enter:")){
                 string js634=@"(()=>{
@@ -2243,6 +2488,11 @@ string script="(()=>{const id="+eid+";const e=document.querySelector('[data-neon
                 "try{if(typeof PointerEvent==='function')e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,buttons:1,pointerType:'mouse',isPrimary:true}));}catch{}"+
                 "try{e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,buttons:1}));e.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0,buttons:0}));}catch{}"+
                 "try{const t=e instanceof SVGElement?(e.closest('button,a,[role=button],[role=link],[tabindex]')||e):e;if(t.matches(':disabled,[aria-disabled=true]'))return {found:false};if(typeof t.click==='function')t.click();else t.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,composed:true,view:window}));}catch{return {found:false};}return {found:true,dispatched:true,tag:e.tagName.toLowerCase(),text:(e.innerText||'').replace(/\\s+/g,' ').trim().slice(0,120),aria:(e.getAttribute('aria-label')||'').slice(0,120)};})()";
+            if(key.StartsWith("vk:")&&await core.ExecuteScriptAsync(VkCalVisible670)=="true"){
+                string test670="(()=>{let e=document.querySelector('[data-neona-mcp-id=\"'+"+eid+"+'\"]');return !!e&&/^(Запланировать публикацию|Добавить в очередь)$/i.test((e.innerText||'').replace(/\\s+/g,' ').trim())})()";
+                if(await core.ExecuteScriptAsync(test670)=="true")
+                    return new Dictionary<string,object>{{"id",id},{"ok",false},{"error","vk_calendar_open_close_first"},{"action_performed",false},{"next","Close the date picker with @vk:calendar-close, read selected date/time, find a fresh schedule button and click once."}};
+            }
             Job5 dl=null;
             string probe="(()=>{let e=document.querySelector('[data-neona-mcp-id=\"'+ "+eid+" +'\"]');return !!e&&([e.title,e.getAttribute('aria-label'),e.innerText,e.getAttribute('data-icon')].some(v=>/^(скачать|download)(\\s|$)/i.test((v||'').trim()))||!!e.querySelector('[data-icon*=download]')||e.hasAttribute('download'))})()";
             if(await core.ExecuteScriptAsync(probe)=="true"){
@@ -2659,8 +2909,20 @@ Dictionary<string,object> pick=null;
             if(!wa70&&!max70&&!key.StartsWith("vk:"))try{eventResult=json.Deserialize<Dictionary<string,object>>(await core.ExecuteScriptAsync(eventJs));}
             catch{}
             await Task.Delay(1600);
-            if(!BridgeSlotReady(key,out view,out core)||core.Source!=initialUrl)
-                return BridgeError(id,"slot_changed_after_upload");
+            bool ready670=BridgeSlotReady(key,out view,out core);
+            if(!ready670||core.Source!=initialUrl) {
+                if(ready670&&key.StartsWith("vk:")&&paths.Count==1&&ext==".mp4"&&ExpectedVkClipUpload670(initialUrl,core.Source)) {
+                    string clipUrl=core.Source;
+                    string check670=@"(()=>({text:(document.body?.innerText||'').slice(-6500),url:location.href}))()";
+                    Dictionary<string,object> state670=null;
+                    try{var j=core.ExecuteScriptAsync(check670);if(await Task.WhenAny(j,Task.Delay(3000))==j)state670=json.Deserialize<Dictionary<string,object>>(await j);}catch{}
+                    string body670=state670!=null&&state670.ContainsKey("text")?Convert.ToString(state670["text"]):"";
+                    var clipMatch=System.Text.RegularExpressions.Regex.Match(body670,@"https://(?:www\.)?vk\.(?:ru|com)/clip-"+VkGroupId670(initialUrl)+@"_[0-9]+");
+                    bool fileSeen=body670.Contains(Path.GetFileName(paths[0]));
+                    return new Dictionary<string,object>{{"id",id},{"ok",true},{"slot_id",key},{"cdp_selected",true},{"navigation_expected",true},{"state",fileSeen?"clip_upload_page":"clip_upload_pending"},{"file_names",paths.Select(Path.GetFileName).ToArray()},{"file_seen",fileSeen},{"clip_url",clipMatch.Success?clipMatch.Value:null},{"prepared",false},{"message_sent",false},{"retry_safe",false},{"next","Expected VK clip upload navigation. Read this slot until the exact file and 'Клип загружен и обработан' are visible; do not attach again."}};
+                }
+                return new Dictionary<string,object>{{"id",id},{"ok",false},{"error","slot_changed_after_upload"},{"cdp_selected",true},{"retry_safe",false},{"file_names",paths.Select(Path.GetFileName).ToArray()},{"message_sent",false},{"next","Selection was dispatched; inspect destination before any retry."}};
+            }
             string verifyJs="(()=>{const a=[...document.querySelectorAll('input[type=file]')];"+
                 "const own=a.find(x=>x.getAttribute('data-neona-upload-node')==="+json.Serialize(markerId)+");"+
                 "const names=own?[...own.files].map(f=>f.name):[];"+
@@ -2991,6 +3253,31 @@ Dictionary<string,object> pick=null;
         }
     }
 
+
+    private Dictionary<string,object> MessengerDenied672(string id,string service){
+        return new Dictionary<string,object>{{"id",id},{"ok",false},{"error","ordinary_messenger_only"},{"messenger_only",true},
+            {"service",service},{"action_performed",false},{"next_tool","browser_slot_read"},{"next_arguments",new{service=service}},{"profile_required",true},{"allowed_profiles",new[]{"work","personal"}},{"hint","Это не ошибка загрузки: Владелец включил режим «Только блок мессенджеров». Иди в выделенный блок мессенджеров. Вызови browser_slot_read с service="+service+" и указанным в задании profile=work или personal, затем browser_slot_find/click/file_upload/paste_text. Не открывай обычную вкладку повторно и не снимай галочку."}};
+    }
+    private Dictionary<string,object> MessengerBridgeGuard672(string id,string op,Dictionary<string,object> cmd){
+        if(!ordinaryMessengerOnly672)return null;
+        string action=AgentString(cmd,"action"),tid=AgentString(cmd,"tab_id");
+        if(op=="open_tab"||op=="work4"&&(action=="navigate"||action=="new_tab")){
+            string service=MessengerService672(AgentString(cmd,"url"));
+            if(service!="")return MessengerDenied672(id,service);
+        }
+        if(!String.IsNullOrEmpty(tid)&&tid.StartsWith("ordinary:",StringComparison.Ordinal)){
+            // Closing/moving a saved tab is not interacting with the site; no automatic removal.
+            if(op=="work4"&&(action=="close_tab"||action=="move_tab"))return null;
+            var tab=publicAgentTabs.Values.FirstOrDefault(t=>t.Id==tid);
+            if(MessengerTabBlocked672(tab)){
+                string service=MessengerService672(tab.Url);
+                if(service==""){try{service=MessengerService672(tab.View.CoreWebView2.Source);}catch{}}
+                return MessengerDenied672(id,service);
+            }
+        }
+        return null;
+    }
+
     private async Task<Dictionary<string,object>> HandleAgentBridgeCommand(Dictionary<string,object> cmd){
         window.Dispatcher.VerifyAccess();
         if(stopping||!ready||!workspaceTabsReady||cmd==null)return BridgeError("","browser_not_ready");
@@ -3000,11 +3287,13 @@ Dictionary<string,object> pick=null;
         if(!agentBridgeRequests.Add(id))return BridgeError(id,"duplicate_request");
         if(agentBridgeRequests.Count>2048)agentBridgeRequests.Clear();
         if(AgentString(cmd,"tab_id")=="mira:dot")return await Dot68(id,op,cmd);
+        var messengerGuard672=MessengerBridgeGuard672(id,op,cmd);
+        if(messengerGuard672!=null)return messengerGuard672;
         if(op=="tabs"&&AgentString(cmd,"group")=="mira")return new Dictionary<string,object>{{"id",id},{"ok",true},{"group",DotTitle620},{"tabs",new[]{new{tab_id="mira:dot",title=DotTitle620,state=DotState36(),use="browser_read → browser_tab_paste_text → browser_tab_click with send_element_id only on request"}}}};
         if(op=="work4")return await Work4(id,cmd);
         if(!new[]{"groups","tabs","open_tab","read_tab","account_tab","slots","slot_read","slot_find","slot_click","slot_type","slot_screenshot","slot_file_upload","paste_begin","paste_chunk","paste_commit","paste_abort","tab_find","tab_click","tab_type","tab_file_upload","tab_screenshot","tab_paste_text"}.Contains(op))return BridgeError(id,"unsupported_operation");
         if(cmd.Keys.Any(k=>!new[]{"id","op","group","url","tab_id","service","profile","query","element_id","text","paths","inspect_only","transfer","utf8_bytes","sha256","seq"}.Contains(k)))return BridgeError(id,"invalid_fields");
-        if(op=="groups" && cmd.Count==2){var reply620=BridgeGroups(id);reply620["dot_title"]=DotTitle620;return reply620;}
+        if(op=="groups" && cmd.Count==2){var reply620=BridgeGroups(id);reply620["dot_title"]=DotTitle620;reply620["messenger_only"]=ordinaryMessengerOnly672;reply620["messenger_only_services"]=new[]{"vk","instagram","telegram","whatsapp"};return reply620;}
         if(op=="slots" && cmd.Count==2){var reply620=BridgeSlots(id);reply620["dot_title"]=DotTitle620;return reply620;}
         if(op=="slot_read"&&cmd.Count==4){
             string key=BridgeSlotKey(AgentString(cmd,"service"),AgentString(cmd,"profile"));
@@ -3073,7 +3362,9 @@ Dictionary<string,object> pick=null;
         if(group==null)return BridgeError(id,"group_missing");
         if(op=="tabs"&&cmd.Count==3){
             await Task.WhenAll(publicAgentTabs.Values.Where(t=>t.Workspace==group.Id&&t.State=="failed").ToArray().Select(Reconcile619));
-            return BridgeTabs(id,group);
+            var reply672=BridgeTabs(id,group);reply672["messenger_only"]=ordinaryMessengerOnly672;
+            reply672["blocked_tab_ids"]=publicAgentTabs.Values.Where(t=>t.Workspace==group.Id&&MessengerTabBlocked672(t)).Select(t=>t.Id).ToArray();
+            return reply672;
         }
         if(op=="open_tab"&&cmd.Count==4){
             if(group.Id==OwnerWorkspace)return BridgeError(id,"ungrouped_open_denied");
