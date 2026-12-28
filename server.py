@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.2.0"
+VERSION="1.2.1"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -281,7 +281,7 @@ def vk_groups(cmd):
         if not call("click",element_id="@vk:more").get("ok"):return fail4("scroll_failed")
         time.sleep(1.7)
     return dict(ok=True,count=len(seen),groups=list(seen.items()),role_verified=False,compare_with_vk_total=True)
-VK_HELP=dict(ok=True,version="1.2.0",read_only=True,
+VK_HELP=dict(ok=True,version="1.2.1",read_only=True,
     dm="Открыть точный диалог: @vk:dm или @vk:dm:PEER_ID. Сверить получателя, message_id и весь текст; click prepare_element_id, подтвердить только delete_for_all=true и выбранное сообщение через confirm_element_id. Отмена: cancel_element_id. Никогда только у себя. Не повторять неопределённую отправку.",
     post_media="find @vk:post-media → posts. @vk:post-media:POST_ID → attachments. @vk:post-file:POST_ID:REF → path. REF привязан к профилю и карточке, 5 минут, 32 MiB. complete=false — часть фото недоступна; downloadable=true — подтверждённый источник. Не публиковать и не писать автору на основании неполных фото. Глобальный @media не использовать для оценки конкретной записи.",
     find="browser_slot_find @vk:GROUP_ID:state — home, admin, dialogs, editor, attachments, busy. @vk:GROUP_ID:comments:POST_ID. @vk:groups — список; @vk:managed / @vk:sync — управляемые.",
@@ -963,7 +963,7 @@ def enrich_vk671(name,cmd,data):
 
 for _n672 in ("browser_open","browser_page","browser_action","browser_read","browser_tab_find","browser_tab_click","browser_tab_file_upload"):
     TOOLS[_n672]["description"] += " Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it."
-# MCP 1.2.0: recovery hints for a timed-out slot or a UI transition after selection.
+# MCP 1.2.1: recovery hints for a timed-out slot or a UI transition after selection.
 # Preserve the original outcome and never synthesize success or replay a write.
 def enrich_recovery675(name,cmd,data):
     if not isinstance(data,dict) or data.get("ok") is not False:

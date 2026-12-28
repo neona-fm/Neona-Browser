@@ -915,9 +915,23 @@ const direct=e=>[e.getAttribute('data-post-id'),(e.id.match(/^post(-[1-9]\d*_[1-
 const ids=e=>{let ds=new Set(direct(e));if(ds.size)return ds;for(let a of e.querySelectorAll('a[href*=""/wall""]')){let m=a.pathname.match(/^\/wall(-[1-9]\d*_[1-9]\d*)$/);if(m&&a.origin===location.origin&&a.closest(selector)===e&&!a.closest(deny))ds.add(m[1])}return ds};
 const roots=()=>{let allIds=new Map();for(let e of all(document,selector)){if(e.closest(deny))continue;let ns=ids(e);if(ns.size!==1)continue;let n=[...ns][0];if(!allIds.has(n))allIds.set(n,[]);allIds.get(n).push(e)}for(let [n,arr] of allIds){let outer=arr.filter(x=>!arr.some(y=>x!==y&&y.contains(x)));allIds.set(n,outer.length===1?outer:arr)}return allIds};
 const exact=()=>sole(roots().get(pid)||[]);
-const admin=()=>all(document,'a[href]').some(a=>a.origin===location.origin&&norm(a.innerText)==='Управление'&&(a.pathname===location.pathname.replace(/\/$/,'')+'/settings'||new RegExp('^/(club|public)'+group+'\\b').test(a.pathname)));
+const groupPath=location.pathname.replace(/\/$/,'');
+const numericGroup=groupPath.match(/^\/(?:club|public)([1-9]\d*)$/i);
+const pathAllowed=/^\/[A-Za-z0-9_.-]+$/.test(groupPath)&&(!numericGroup||numericGroup[1]===group)&&!/^\/(?:im|feed|wall|suggest|archive)(?:$|[-_])/i.test(groupPath);
+const queryKeys=[...new URLSearchParams(location.search).keys()];
+const queryAllowed=queryKeys.length===0||(queryKeys.length===1&&queryKeys[0]==='trackcode');
+const admin=()=>all(document,'a[href]').some(a=>{
+ if(a.origin!==location.origin||norm(a.innerText)!=='Управление'||a.closest(selector))return false;
+ const settings=a.pathname.replace(/\/$/,'');
+ if(settings===groupPath+'/settings'||new RegExp('^/(?:club|public)'+group+'/settings$','i').test(settings))return true;
+ if(!numericGroup||numericGroup[1]!==group)return false;
+ const alias=settings.match(/^\/([A-Za-z0-9_.-]+)\/settings$/);
+ if(!alias||/^(?:club|public)\d+$/i.test(alias[1]))return false;
+ const target=exact();
+ return !!target&&[...target.querySelectorAll('a[href]')].some(l=>l.origin===location.origin&&l.pathname.replace(/\/$/,'')==='/'+alias[1]&&!l.closest(deny));
+});
 const groupRoot=()=>[...roots().keys()].some(n=>n.startsWith('-'+group+'_'));
-const inGroup=()=>location.href===page&&['vk.ru','vk.com'].includes(location.hostname)&&!location.search&&!/\/(?:im|feed|wall|suggest|archive)(?:\/|$)/i.test(location.pathname)&&admin()&&groupRoot();
+const inGroup=()=>location.href===page&&['vk.ru','vk.com'].includes(location.hostname)&&pathAllowed&&queryAllowed&&admin()&&groupRoot();
 if(!inGroup())return bad('wrong_group_or_admin_not_proven');
 const body=e=>norm(e?.innerText).replace(/\b\d+\s*(?:сек|мин|час|дн)\.?\s*назад\b/g,'<time>');
 const menus=()=>all(document,'[role=dialog],[role=menu],[role=alertdialog],[aria-modal=true]').filter(e=>norm(e.innerText));
@@ -1709,7 +1723,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                 const isEditable=e=>!!e&&(e.isContentEditable||e.matches('textarea,input:not([type=password]):not([type=hidden]),[role=textbox]'));
                 const shown=e=>{if(!e)return false;const r=e.getBoundingClientRect();if(r.width<1||r.height<1)return false;
                     for(let p=e;p&&p!==document;p=p.parentElement){if(p.hasAttribute('hidden')||p.getAttribute('aria-hidden')==='true')return false;const z=getComputedStyle(p);if(z.display==='none'||z.visibility==='hidden')return false;}return true;};
-                const sensitive=!!document.querySelector('input[type=password],input[autocomplete=current-password],input[autocomplete=new-password]');
+                const sensitive=!!document.querySelector('input[type=password],input[autocomplete*=password],input[name*=password i],input[name*=passwd i]');
                 const history=document.querySelector('[aria-label*=history]');
                 const root=history||document.querySelector('[role=main]')||document.querySelector('main')||document.body;
                 const raw=root?.innerText||'';
@@ -1740,7 +1754,7 @@ page.TryGetValue("host",out host);page.TryGetValue("sensitive_inputs_present",ou
                     }
                     elements.push(d);if(elements.length>=42||JSON.stringify(elements).length>9900)break;
                 }}
-                const editor=e=>{if(!isEditable(e)||!shown(e)||e.matches('input[type=password]'))return null;
+                const editor=e=>{if(sensitive||!isEditable(e)||!shown(e)||e.matches('input[type=password],input[autocomplete*=password],input[name*=password i],input[name*=passwd i]'))return null;
                     const tag=e.tagName.toLowerCase();
                     const text=(tag==='textarea'||tag==='input')?e.value:(e.innerText||e.textContent||'');
                     return {tag,role:e.getAttribute('role')||'',active:e===active,modal:!!e.closest(overlaySelector),
@@ -3279,6 +3293,16 @@ Dictionary<string,object> pick=null;
     }
 
     private async Task<Dictionary<string,object>> HandleAgentBridgeCommand(Dictionary<string,object> cmd){
+         if(cmd==null)return BridgeError("","browser_not_ready");
+         string id=AgentString(cmd,"id"),op=AgentString(cmd,"op");
+         vaultBridgeActive678++;
+         try{
+             var guard=await VaultBridgeGuard678(id,op,cmd);if(guard!=null)return guard;
+             return await HandleAgentBridgeCommand678Core(cmd);
+         }
+         finally{vaultBridgeActive678--;}
+     }
+     private async Task<Dictionary<string,object>> HandleAgentBridgeCommand678Core(Dictionary<string,object> cmd){
         window.Dispatcher.VerifyAccess();
         if(stopping||!ready||!workspaceTabsReady||cmd==null)return BridgeError("","browser_not_ready");
         string id=AgentString(cmd,"id"),op=AgentString(cmd,"op");

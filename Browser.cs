@@ -499,7 +499,7 @@ public sealed partial class NeonaCommunicationHost
             workspaceGroupsList=new StackPanel();
             groupListScroll=new ScrollViewer{Content=workspaceGroupsList,MaxHeight=360,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
             heading.Children.Add(Text("Рабочие группы",13,White,true));
-            if(working&&!readonlyConnector&&!agentParallelTest&&!ownerAcceptance)SetupMessengerOnly672(heading);else LoadMessengerOnly672();
+            if(working&&!readonlyConnector&&!agentParallelTest&&!ownerAcceptance){SetupMessengerOnly672(heading);SetupNativePasswords677(heading);SetupOwnerVault678(heading);SetupOwnerAutofill682(heading);}else LoadMessengerOnly672();
             heading.Children.Add(groupListScroll);
             var addGroup=new NeonaButton617{Content="+ Группа",Padding=new Thickness(5,3,5,3),HorizontalAlignment=HorizontalAlignment.Left};
             System.Windows.Automation.AutomationProperties.SetAutomationId(addGroup,"NeonaGroupAdd");
@@ -612,16 +612,20 @@ public sealed partial class NeonaCommunicationHost
             DockPanel.SetDock(historyForward,Dock.Left);addressBar.Children.Add(historyForward);
             DockPanel.SetDock(historyReload,Dock.Left);addressBar.Children.Add(historyReload);
             var go=new NeonaButton617{Content="Перейти",Padding=new Thickness(8,5,8,5)};
-            var newTab=new NeonaButton617{Content="+ Вкладка",Padding=new Thickness(8,5,8,5)};
-            ownerAddress=new TextBox{MaxLength=2048,Padding=new Thickness(5),Margin=new Thickness(0,0,5,0)};
+            var newTab=new NeonaButton617{Content="+ Вкладка",Padding=new Thickness(8,5,8,5),ToolTip="Открыть новую вкладку в выбранной группе"};
+            ownerAddress=new TextBox{MaxLength=16384,Padding=new Thickness(5),Margin=new Thickness(0,0,5,0)};
             System.Windows.Automation.AutomationProperties.SetAutomationId(ownerAddress,"NeonaOwnerAddress");
             System.Windows.Automation.AutomationProperties.SetAutomationId(go,"NeonaOwnerNavigate");
             System.Windows.Automation.AutomationProperties.SetAutomationId(newTab,"NeonaOwnerNewTab");
             go.Click+=async (sender,args)=>await RunUiWork(()=>OwnerAddressAction(false));
             newTab.Click+=async (sender,args)=>await RunUiWork(()=>OwnerAddressAction(true));
             ownerAddress.KeyDown+=async (sender,args)=>{if(args.Key==System.Windows.Input.Key.Enter){args.Handled=true;await RunUiWork(()=>OwnerAddressAction(false));}};
-            DockPanel.SetDock(newTab,Dock.Right);addressBar.Children.Add(newTab);
-            DockPanel.SetDock(go,Dock.Right);addressBar.Children.Add(go);addressBar.Children.Add(ownerAddress);
+            var clear681=new NeonaButton617{Content="×",Padding=new Thickness(10,5,10,5),ToolTip="Очистить адресную строку, не меняя страницу"};
+             System.Windows.Automation.AutomationProperties.SetAutomationId(clear681,"NeonaClearAddress681");
+             System.Windows.Automation.AutomationProperties.SetName(clear681,"Очистить адресную строку");
+             clear681.Click+=(o,e)=>{if(OwnerUiAllowed()){ownerAddress.Clear();ownerAddress.Focus();}};
+             DockPanel.SetDock(newTab,Dock.Right);addressBar.Children.Add(newTab);
+            DockPanel.SetDock(go,Dock.Right);addressBar.Children.Add(go);DockPanel.SetDock(clear681,Dock.Right);addressBar.Children.Add(clear681);addressBar.Children.Add(ownerAddress);
             top.Children.Add(addressBar);
             moveTabButton=new NeonaButton617{Content="Переместить в группу",IsEnabled=false,Padding=new Thickness(7,4,7,4),HorizontalAlignment=HorizontalAlignment.Left};
             System.Windows.Automation.AutomationProperties.SetAutomationId(moveTabButton,"NeonaMoveTab");
@@ -2870,6 +2874,7 @@ return 'idle'
     private void ConfigureWorkingView(WebView2 view,string key)
     {
         var core=view.CoreWebView2;
+        ApplyNativePasswords677(core,IsCredentialSlot677(key,core));
         core.Settings.IsWebMessageEnabled=false;
         core.Settings.AreHostObjectsAllowed=false;
         core.Settings.AreDevToolsEnabled=false;
@@ -3772,15 +3777,72 @@ return 'idle'
         panel.Children.Add(messengerOnlyCheck672);
     }
 
+    // Native WebView2 credential prompts, no app-level credential storage or MCP exposure.
+    private bool nativePasswordSave677=true;
+    private CheckBox nativePasswordSaveCheck677;
+    private static bool PasswordSaveAllowed677(bool requested,bool persistent,bool production,bool isPrivate){
+        return requested&&persistent&&production&&!isPrivate;
+    }
+    private bool PasswordProduction677(){return working&&!readonlyConnector&&!agentParallelTest&&!ownerAcceptance;}
+    private string NativePasswordPreference677(){return Path.Combine(root,"native-password-save-v677.txt");}
+    private void LoadNativePasswords677(){
+        nativePasswordSave677=true;
+        try{bool v;if(File.Exists(NativePasswordPreference677())&&bool.TryParse(File.ReadAllText(NativePasswordPreference677()).Trim(),out v))nativePasswordSave677=v;}
+        catch{nativePasswordSave677=false;}
+    }
+    private bool SaveNativePasswords677(bool value){
+        string path=NativePasswordPreference677(),tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{File.WriteAllText(tmp,value?"true":"false");if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);return true;}
+        catch{try{if(File.Exists(tmp))File.Delete(tmp);}catch{}return false;}
+    }
+    private bool ApplyNativePasswords677(CoreWebView2 core,bool persistent,bool sharedOrdinary=false){
+        if(core==null)return true;
+        try{
+            bool desired=!sharedOrdinary&&PasswordSaveAllowed677(nativePasswordSave677,persistent,PasswordProduction677(),core.Profile.IsInPrivateModeEnabled);
+            core.Settings.IsPasswordAutosaveEnabled=desired;
+            return core.Settings.IsPasswordAutosaveEnabled==desired;
+        }catch{return false;}
+    }
+    private bool IsCredentialSlot677(string key,CoreWebView2 core){
+        return core!=null&&System.Text.RegularExpressions.Regex.IsMatch(key??"",@"^(?:vk|instagram|telegram|whatsapp|max):(?:work|personal)$")
+            &&core.Profile.ProfileName==key.Replace(':','-');
+    }
+    private void SetupNativePasswords677(StackPanel panel){
+        LoadNativePasswords677();
+        nativePasswordSaveCheck677=new CheckBox{Content=new TextBlock{Text="Предлагать сохранение паролей",TextWrapping=TextWrapping.Wrap},
+          Foreground=White,IsChecked=nativePasswordSave677,Margin=new Thickness(1,2,0,6),
+          ToolTip="В обычных группах — общий менеджер и его предложение сохранить пароль. В отдельных мессенджерах — штатное сохранение WebView2. Отключение не удаляет уже сохранённые пароли."};
+        System.Windows.Automation.AutomationProperties.SetAutomationId(nativePasswordSaveCheck677,"NeonaNativePasswordSave677");
+        RoutedEventHandler changed=(o,e)=>{
+            bool next=nativePasswordSaveCheck677.IsChecked==true;
+            if(next==nativePasswordSave677)return;
+            if(!OwnerUiAllowed()||!SaveNativePasswords677(next)){nativePasswordSaveCheck677.IsChecked=nativePasswordSave677;return;}
+            nativePasswordSave677=next;
+            bool ok=true;
+            foreach(var pair in views.ToArray()){
+                var c=pair.Value==null?null:pair.Value.CoreWebView2;
+                if(IsCredentialSlot677(pair.Key,c)&&!ApplyNativePasswords677(c,true))ok=false;
+            }
+            foreach(var tab in publicAgentTabs.Values.ToArray()){
+                var c=tab.View==null?null:tab.View.CoreWebView2;
+                if(tab.OwnerPersistent&&c!=null&&!ApplyNativePasswords677(c,true,true))ok=false;
+            }
+            if(ownerAddressStatus!=null)ownerAddressStatus.Text=ok?(next?"Предлагать сохранение паролей: включено.":"Новые предложения сохранения паролей отключены."):"Настройка сохранена, часть профилей применит её при следующем открытии.";
+        };
+        nativePasswordSaveCheck677.Checked+=changed;
+        nativePasswordSaveCheck677.Unchecked+=changed;
+        panel.Children.Add(nativePasswordSaveCheck677);
+    }
+
     private bool OwnerUrl(string value,out Uri uri)
     {
         uri=null;
-        if(String.IsNullOrWhiteSpace(value)||value.Length>2048||value.Any(Char.IsControl))return false;
+        if(String.IsNullOrWhiteSpace(value)||value.Length>16384||value.Any(Char.IsControl))return false;
         string raw=value.Trim();
         if(!raw.Contains("://"))raw="https://"+raw;
         Uri parsed;
         if(!Uri.TryCreate(raw,UriKind.Absolute,out parsed)||(parsed.Scheme!="https"&&parsed.Scheme!="http")||
-            parsed.UserInfo.Length!=0||String.IsNullOrEmpty(parsed.Host))return false;
+            parsed.UserInfo.Length!=0||String.IsNullOrEmpty(parsed.Host)||parsed.AbsoluteUri.Length>16384||(parsed.Scheme=="http"&&parsed.AbsoluteUri.Length>2048))return false;
         if((agentParallelTest||ownerAcceptance)&&(parsed.Scheme!="http"||parsed.Host!="127.0.0.1"||
             parsed.Port!=new Uri(baseUrl).Port))return false;
         uri=parsed;return true;
@@ -4305,16 +4367,38 @@ return 'idle'
         FocusWorkspace(w);ownerAddressStatus.Text="Ручная вкладка закрыта.";
     }
 
+    private static string AddressGroup681(string active,bool exists){return exists&&!String.IsNullOrEmpty(active)?active:OwnerWorkspace;}
+    private string NewAddressPrompt681(AgentWorkspace w){
+        var box=new Window{Owner=window,Title="Новая вкладка",Width=500,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
+        var p=new StackPanel{Margin=new Thickness(15)};
+        p.Children.Add(new TextBlock{Text="Открыть адрес в группе «"+w.Label+"»",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
+        var address=new TextBox{MaxLength=16384,Padding=new Thickness(6),Margin=new Thickness(0,0,0,8)};p.Children.Add(address);
+        var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+        var open=new Button{Content="Открыть",IsDefault=true,MinWidth=88,Margin=new Thickness(0,0,6,0)};
+        var cancel=new Button{Content="Отмена",IsCancel=true,MinWidth=88};
+        actions.Children.Add(open);actions.Children.Add(cancel);p.Children.Add(actions);
+        open.Click+=(o,e)=>{Uri u;if(OwnerUrl(address.Text,out u)){box.DialogResult=true;}};
+        box.Loaded+=(o,e)=>address.Focus();box.Content=p;
+        return box.ShowDialog()==true?address.Text:null;
+    }
+
     private async Task OwnerAddressAction(bool forceNew)
     {
         if(!OwnerUiAllowed())return;
         Uri uri;AgentWorkspace w;
-        w=agentWorkspaces[OwnerWorkspace];
-        if(stopping||!workspaceTabsReady||sharedEnvironment==null||w.Busy||w.Closed||
-            !OwnerUrl(ownerAddress.Text,out uri)){ownerAddressStatus.Text="Адрес не разрешён.";return;}
+        string target=AddressGroup681(activeWorkspace,agentWorkspaces.ContainsKey(activeWorkspace??""));
+        if(stopping||!workspaceTabsReady||sharedEnvironment==null||!agentWorkspaces.TryGetValue(target,out w)||w.Busy||w.Closed){ownerAddressStatus.Text="Выбранная группа недоступна.";return;}
+        var current=SelectedManualTab();
+        string address=ownerAddress.Text;
+        if(forceNew&&(String.IsNullOrWhiteSpace(address)||(current!=null&&current.Workspace==w.Id&&String.Equals(address,current.Url,StringComparison.Ordinal)))){
+            address=NewAddressPrompt681(w);
+            if(address==null)return;
+            if(!OwnerUiAllowed()||w.Busy||w.Closed||AddressGroup681(activeWorkspace,agentWorkspaces.ContainsKey(activeWorkspace??""))!=target)return;
+        }
+        if(!OwnerUrl(address,out uri)){ownerAddressStatus.Text="Адрес не разрешён.";return;}
         string url=uri.AbsoluteUri;
         if(MessengerBlocked672(url)){ownerAddressStatus.Text=MessengerOnlyMessage672;return;}
-        var active=forceNew||activeWorkspace!=OwnerWorkspace?null:SelectedManualTab();
+        var active=forceNew||current==null||current.Workspace!=w.Id?null:current;
         var existing=publicAgentTabs.Values.FirstOrDefault(t=>t.Manual&&t.Workspace==w.Id&&t.Url==url);
         if(existing!=null&&existing!=active){ShowPublicAgentTab(existing);await EnsurePublicTab(existing);return;}
         if(active!=null){
@@ -4334,7 +4418,7 @@ return 'idle'
         active.Frame=new Border{Child=Text("Открытие ручной вкладки",15,Brushes.Black),Visibility=Visibility.Collapsed};
         display.Children.Add(active.Frame);publicAgentTabs.Add(active.Key,active);
         ShowPublicAgentTab(active);await EnsurePublicTab(active);
-        ownerAddressStatus.Text="Ручная вкладка открыта без доступа чатов.";
+        ownerAddressStatus.Text="Вкладка открыта в группе «"+w.Label+"».";
     }
 
     private async Task OwnerGrantRead()
@@ -5007,7 +5091,7 @@ return await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.re
             var core=active.View.CoreWebView2;
             if(core.Profile.ProfileName!=options.ProfileName||core.Profile.IsInPrivateModeEnabled!=options.IsInPrivateModeEnabled)
                 throw new InvalidOperationException();
-            core.Settings.IsPasswordAutosaveEnabled=false;
+            ApplyNativePasswords677(core,active.OwnerPersistent,true);
             core.Settings.IsGeneralAutofillEnabled=false;
             core.Settings.IsWebMessageEnabled=false;
             core.Settings.AreHostObjectsAllowed=false;
