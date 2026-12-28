@@ -239,7 +239,7 @@ def tab_schema(name,desc,props,required,read=False):
 tab_schema("screenshot","JPEG видимой области выбранной вкладки без снимка рабочего стола.",{},[],True)
 tab_schema("paste_text","Заменить текст в поле из browser_tab_find без отправки, до 262144 байт UTF-8.",
     {"element_id":{"type":"string"},"text":{"type":"string"}},["element_id","text"])
-tab_schema("file_upload","Прикрепить 1–8 локальных файлов к обычной вкладке. Сначала inspect_only=true без paths. Для выбора поля передать element_id из inputs. Сайт может сразу начать загрузку.",
+tab_schema("file_upload","Прикрепить 1–8 локальных файлов к обычной вкладке (до 512 МиБ суммарно). Сначала inspect_only=true без paths. Для выбора поля передать element_id из inputs. Сайт может сразу начать загрузку.",
     {"paths":TOOLS["browser_slot_file_upload"]["inputSchema"]["properties"]["paths"],"inspect_only":{"type":"boolean"},"element_id":{"type":"string"}},[])
 SERVER_INFO={"name":"neona-browser-real-webview2","version":VERSION}
 CAPS={"tools":{"listChanged":True}}
@@ -694,6 +694,8 @@ def uniq_json(raw):
         return d
     return json.loads(raw,object_pairs_hook=pairs)
 
+class OrdinaryUploadSizeError(ValueError): pass
+
 def normalized_args(name,args):
     if not isinstance(args,dict) or name not in TOOLS:
         raise ValueError("Invalid tool")
@@ -731,11 +733,11 @@ def normalized_args(name,args):
             if not f.is_file() or f.is_symlink():
                 raise ValueError("File missing or link")
             n=f.stat().st_size
-            if n<=0 or n>52428800:
-                raise ValueError("Unsupported file size")
+            if n<=0 or n>536870912:
+                raise OrdinaryUploadSizeError("Ordinary tab file must be nonempty and at most 512 MiB")
             total+=n
-            if total>52428800:
-                raise ValueError("Files exceed upload limit")
+            if total>536870912:
+                raise OrdinaryUploadSizeError("Ordinary tab upload total exceeds 512 MiB")
             resolved.append(str(f.resolve()))
         return dict(out,element_id=eid,paths=resolved,inspect_only=args.get("inspect_only",False))
     if name in {"browser_tab_find","browser_tab_click","browser_tab_type"}:
@@ -1094,6 +1096,8 @@ class Handler(BaseHTTPRequestHandler):
             name=params.get("name")
             try:
                 cmd=prepare4(name,params.get("arguments",{}))
+            except OrdinaryUploadSizeError as exc:
+                return error(-32602,str(exc))
             except (ValueError,TypeError):
                 return error(-32602,"Invalid arguments")
             try:

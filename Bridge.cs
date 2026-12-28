@@ -3439,6 +3439,13 @@ Dictionary<string,object> pick=null;
         }
     }
 
+    // Ordinary tabs use local path-only CDP file selection; limit is 512 MiB total.
+    private const long OrdinaryUploadMax683=536870912L;
+    private static string OrdinaryUploadSizeError683(long length,long already){
+        if(length<=0||length>OrdinaryUploadMax683)return "invalid_file_size";
+        if(already<0||already>OrdinaryUploadMax683-length)return "files_too_large";
+        return "";
+    }
     // Вкладки: выбор конкретного элемента без системного диалога
     private async Task<Dictionary<string,object>> UploadTab(string id,string tid,object rawPaths,bool inspect,string target){
         var tab=await RegularTabReady(tid);
@@ -3462,10 +3469,11 @@ Dictionary<string,object> pick=null;
                 full=Path.GetFullPath(path);
                 if(!File.Exists(full))return BridgeError(id,"file_missing");
                 var info=new FileInfo(full);
-                if(info.Length<=0||info.Length>52428800L)return BridgeError(id,"invalid_file_size");
+                string sizeError=OrdinaryUploadSizeError683(info.Length,total);
+                 if(sizeError.Length!=0)return BridgeError(id,sizeError);
                 if((info.Attributes&FileAttributes.ReparsePoint)!=0)return BridgeError(id,"file_link_denied");
                 total+=info.Length;
-                if(total>52428800L)return BridgeError(id,"files_too_large");
+                // Sum is bounded before addition by OrdinaryUploadSizeError683.
             }catch{return BridgeError(id,"file_unreadable");}
             paths.Add(full);
         }
