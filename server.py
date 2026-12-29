@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.2.1"
+VERSION="1.2.2"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -1018,6 +1018,75 @@ class Endpoint(ThreadingHTTPServer):
     def handle_error(self,request,address):
         pass
 
+
+# Metadata-only MCP activity monitor, local to the loopback server.
+from datetime import datetime, timezone
+MCP_MONITOR_LOCK=threading.RLock()
+MCP_MONITOR_LIMIT=300
+MCP_MONITOR_RUNS={}
+MCP_MONITOR_ORDER=deque()
+MCP_MONITOR_GROUPS={}
+MCP_MONITOR_ACTIONS=set(READ4+ACT4)
+MCP_MONITOR_SERVICES={"telegram","whatsapp","max","vk","instagram"}
+MCP_MONITOR_KNOWN_HOSTS={"chatgpt.com","vk.ru","vk.com","web.telegram.org","web.whatsapp.com","web.max.ru","instagram.com","pinterest.com","github.com","drive.google.com","docs.google.com"}
+def mcp_monitor_time():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+def mcp_monitor_group(args):
+    g=args.get("group","")
+    tid=args.get("tab_id","")
+    if not g and isinstance(tid,str):
+        if tid=="mira:dot":g="mira"
+        elif re.fullmatch(r"ordinary:(?:owner|[a-f0-9]{32}):[a-f0-9]{32}",tid):g=tid.split(":")[1]
+    if not isinstance(g,str):return ""
+    if g=="owner":return "Без группы"
+    if g=="mira":return "Dot"
+    if g in MCP_MONITOR_GROUPS:return MCP_MONITOR_GROUPS[g]
+    if g and not re.fullmatch(r"[a-f0-9]{32}",g):
+        return g if g in MCP_MONITOR_GROUPS.values() else "Именованная группа"
+    return "Группа не определена" if g else ""
+def mcp_monitor_begin(name,args):
+    if not isinstance(name,str) or name not in TOOLS or name=="browser_diagnostics":return None
+    if not isinstance(args,dict):args={}
+    with MCP_MONITOR_LOCK:
+        action=args.get("action")
+        action=action if isinstance(action,str) and action in MCP_MONITOR_ACTIONS else ""
+        service=args.get("service");service=service if isinstance(service,str) and service in MCP_MONITOR_SERVICES else ""
+        profile=args.get("profile");profile=profile if service and profile in ("work","personal") else ""
+        route=mcp_monitor_group(args)
+        host=""
+        try:
+            h=urlsplit(args.get("url","")).hostname
+            if h in MCP_MONITOR_KNOWN_HOSTS:host=h
+        except (ValueError,TypeError,AttributeError):pass
+        run=uuid.uuid4().hex; now=time.monotonic()
+        MCP_MONITOR_RUNS[run]={"id":run,"started_utc":mcp_monitor_time(),"finished_utc":None,
+          "tool":name,"action":action,"group":route,"service":service,"profile":profile,
+          "host":host,"status":"running","duration_ms":None,"_started":now}
+        MCP_MONITOR_ORDER.append(run)
+        while len(MCP_MONITOR_ORDER)>MCP_MONITOR_LIMIT:
+            MCP_MONITOR_RUNS.pop(MCP_MONITOR_ORDER.popleft(),None)
+        return run
+def mcp_monitor_finish(run,status,data=None):
+    if not run:return
+    with MCP_MONITOR_LOCK:
+        row=MCP_MONITOR_RUNS.get(run)
+        if not row or row["status"]!="running":return
+        if isinstance(data,dict):
+            if row["tool"]=="browser_groups" and data.get("ok"):
+                for g in data.get("groups",[]):
+                    if isinstance(g,dict) and isinstance(g.get("id"),str) and isinstance(g.get("name"),str):
+                        MCP_MONITOR_GROUPS[g["id"]]=g["name"][:80]
+            host=data.get("host")
+            if isinstance(host,str) and host in MCP_MONITOR_KNOWN_HOSTS:row["host"]=host
+        row.update(status=status if status in ("ok","error","invalid","interrupted") else "error",
+                   finished_utc=mcp_monitor_time(),duration_ms=max(0,round((time.monotonic()-row["_started"])*1000)))
+def mcp_monitor_snapshot():
+    with MCP_MONITOR_LOCK:
+        rows=[{k:v for k,v in MCP_MONITOR_RUNS[r].items() if not k.startswith("_")} for r in reversed(MCP_MONITOR_ORDER) if r in MCP_MONITOR_RUNS]
+    return {"version":VERSION,"observed_utc":mcp_monitor_time(),"events":rows,"running":sum(r["status"]=="running" for r in rows),"scope":"Only MCP tool calls; not user browser activity. A successful tool call is not a verified publication."}
+
+MCP_MONITOR_HTML="<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Neona — MCP в реальном времени</title><style>:root{color-scheme:dark;font:16px system-ui;background:#08151d;color:#eef6fa}body{margin:0;padding:24px}header{display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap;border-bottom:1px solid #34515f;padding-bottom:15px}h1{margin:0;font-size:30px}p{color:#aac0ca}#state{color:#72dfc4}main{overflow:auto}table{width:100%;border-collapse:collapse;min-width:780px}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #203742;white-space:nowrap}th{color:#a7c7d0;font-size:13px;font-weight:600;position:sticky;top:0;background:#112732}tbody tr:nth-child(even){background:#10232c}.running{color:#c4a0f1}.ok{color:#7ce6b2}.error,.invalid,.interrupted{color:#ff9797}.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:15px 0}input,button,select{font:inherit;background:#17323f;color:#eef6fa;border:1px solid #385764;border-radius:8px;padding:8px 12px}input{flex:1;min-width:140px}button{cursor:pointer}.small{font-size:13px}#counts{font-weight:bold}td:first-child{font-variant-numeric:tabular-nums}</style></head><body><header><div><h1>Neona · MCP в реальном времени</h1><p>Только вызовы ИИ через MCP, не личные действия пользователя</p></div><div id=\"state\">Подключение…</div></header><div class=\"toolbar\"><span id=\"counts\">—</span><input id=\"filter\" placeholder=\"Поиск команды, группы или сервиса\"><select id=\"status\"><option value=\"\">Все результаты</option><option value=\"running\">В работе</option><option value=\"ok\">Вызов завершён</option><option value=\"error\">Ошибка</option><option value=\"invalid\">Недопустимый вызов</option><option value=\"interrupted\">Прерван</option></select><button id=\"pause\">Пауза отображения</button></div><main><table><thead><tr><th>Начало</th><th>Завершение</th><th>Команда</th><th>Группа</th><th>Сервис / профиль</th><th>Сайт</th><th>Результат</th><th>Время</th></tr></thead><tbody id=\"rows\"></tbody></table></main><p class=\"small\">Последние 300 вызовов текущего сеанса сервера. Статус «Вызов завершён» означает успешный ответ инструмента, не факт публикации. Автор запроса не всегда передаётся серверу; группа и профиль показывают маршрут, а не доказанную личность агента. Запросы, пароли, переписки, адреса страниц и содержимое файлов не записываются.</p><script>let paused=false,data={events:[]};let labels={running:'В работе',ok:'Вызов завершён',error:'Ошибка',invalid:'Недопустимый вызов',interrupted:'Прерван'};const E=id=>document.getElementById(id);const fmt=s=>s?new Date(s).toLocaleTimeString('ru-RU',{hour12:false}):'—';function render(){const q=E('filter').value.toLowerCase(),f=E('status').value;E('rows').replaceChildren();for(const e of data.events){if(f&&e.status!==f||q&&!([e.tool,e.action,e.group,e.service,e.host].join(' ').toLowerCase().includes(q)))continue;let row=document.createElement('tr');for(const [v,c] of [[fmt(e.started_utc),''],[fmt(e.finished_utc),''],[[e.tool,e.action].filter(Boolean).join(' / '),''],[e.group||'—',''],[[e.service,e.profile].filter(Boolean).join(' / ')||'—',''],[e.host||'—',''],[labels[e.status]||'—',e.status],[e.duration_ms===null?'—':e.duration_ms+' мс','']]){let td=document.createElement('td');td.textContent=v;td.className=c;row.append(td)}E('rows').append(row)}E('counts').textContent='Всего: '+data.events.length+' · Активно: '+(data.running||0)}async function tick(){if(paused)return;try{let r=await fetch('/activity/events',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);data=await r.json();E('state').textContent='MCP '+data.version+' · проверено '+fmt(data.observed_utc);render()}catch(e){E('state').textContent='Связь с MCP потеряна'}}E('filter').oninput=render;E('status').onchange=render;E('pause').onclick=()=>{paused=!paused;E('pause').textContent=paused?'Продолжить':'Пауза отображения';if(!paused)tick()};tick();setInterval(tick,1000)</script></body></html>"
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version="HTTP/1.1"
     server_version="NeonaBrowserMCP/1"
@@ -1056,6 +1125,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         return self.reply(405)
     def do_POST(self):
+        trace=None
         if not self.boundary():return self.reply(403)
         if self.path!="/mcp":return self.reply(404)
         if self.headers.get_content_type()!="application/json":return self.reply(415)
@@ -1076,9 +1146,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(meta,dict):return self.reply(400)
             modern=(meta.get("io.modelcontextprotocol/protocolVersion")==MODERN)
             def result(v):
+                mcp_monitor_finish(trace,"error" if v.get("isError") else "ok",v.get("structuredContent"))
                 if modern:v["resultType"]="complete"
                 self.reply(200,{"jsonrpc":"2.0","id":rid,"result":v})
             def error(code,message):
+                mcp_monitor_finish(trace,"invalid" if code==-32602 else "error")
                 self.reply(200,{"jsonrpc":"2.0","id":rid,"error":{"code":code,"message":message}})
             if method=="initialize":
                 v=params.get("protocolVersion")
@@ -1094,6 +1166,7 @@ class Handler(BaseHTTPRequestHandler):
                 return result({"tools":[{"name":name,**schema} for name,schema in TOOLS.items()]})
             if method!="tools/call":return error(-32601,"Unsupported method")
             name=params.get("name")
+            trace=mcp_monitor_begin(name,params.get("arguments",{}))
             try:
                 cmd=prepare4(name,params.get("arguments",{}))
             except OrdinaryUploadSizeError as exc:
@@ -1185,9 +1258,46 @@ class Handler(BaseHTTPRequestHandler):
                                "structuredContent":info,"isError":True})
         except (ValueError,TypeError,UnicodeError,OSError,json.JSONDecodeError):
             return self.reply(400)
+        finally:
+            mcp_monitor_finish(trace,"interrupted")
+
+# Local monitor is not served on the MCP/tunnel listener.
+MONITOR_PORT=18788
+class MonitorHandler(Handler):
+    def boundary(self):
+        hosts=self.headers.get_all("Host",[])
+        origins=self.headers.get_all("Origin",[])
+        allowed={f"127.0.0.1:{MONITOR_PORT}"}
+        return (self.client_address[0]=="127.0.0.1" and len(hosts)==1 and hosts[0].lower() in allowed
+                and (not origins or len(origins)==1 and origins[0].lower() in {"http://"+x for x in allowed})
+                and self.headers.get("Transfer-Encoding") is None)
+    def do_GET(self):
+        if not self.boundary():return self.reply(403)
+        if self.path=="/activity/events":return self.reply(200,mcp_monitor_snapshot())
+        if self.path=="/activity":
+            data=MCP_MONITOR_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type","text/html; charset=utf-8")
+            self.send_header("Content-Length",str(len(data)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header("Connection","close")
+            self.end_headers();self.wfile.write(data);self.close_connection=True
+            return
+        return self.reply(404)
+    def do_POST(self):return self.reply(405)
+    def do_DELETE(self):return self.reply(405)
 
 def main():
     s=Endpoint(("127.0.0.1",PORT),Handler)
+    # A busy optional monitor port must not stop MCP or the browser.
+    try:
+        monitor=ThreadingHTTPServer(("127.0.0.1",MONITOR_PORT),MonitorHandler)
+        threading.Thread(target=monitor.serve_forever,daemon=True).start()
+    except OSError:
+        pass
     import sys,os
     if len(sys.argv)==2 and re.fullmatch('[0-9a-f]{32}',sys.argv[1]):
         (Path(os.environ['LOCALAPPDATA'])/'NeonaBrowserControl'/'OpenAI'/sys.argv[1]).touch()

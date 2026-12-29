@@ -948,7 +948,10 @@ public sealed partial class NeonaCommunicationHost
         var opt=new NeonaButton617{Content="⚙ Фразы",Padding=new Thickness(5,3,5,3)};
         miraSwitch64=new NeonaButton617{Padding=new Thickness(6,3,6,3)};
         miraLabel64=Text("",10,Muted);miraLabel64.TextWrapping=TextWrapping.Wrap;
-        bar.Children.Add(open);bar.Children.Add(miraSwitch64);bar.Children.Add(opt);heading.Children.Insert(1,bar);heading.Children.Insert(2,miraLabel64);
+        var monitor685=new NeonaButton617{Content="◉ MCP · Активность",Padding=new Thickness(7,3,7,3),ToolTip="Реальные вызовы MCP в реальном времени",Background=new SolidColorBrush(Color.FromRgb(32,98,118)),Foreground=White};
+        System.Windows.Automation.AutomationProperties.SetAutomationId(monitor685,"NeonaMcpMonitor685");
+        monitor685.Click+=async(o,e)=>{if(OwnerUiAllowed())await RunUiWork(ShowMonitor685);};
+        bar.Children.Add(open);bar.Children.Add(monitor685);bar.Children.Add(miraSwitch64);bar.Children.Add(opt);heading.Children.Insert(1,bar);heading.Children.Insert(2,miraLabel64);
         try{var cfg=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Config64()));var p=AgentString(cfg,"phrase");if(Valid64(p)){phrase64=p;var f=AgentString(cfg,"finish");if(Valid64(f)&&f!=p)finish67=f;enabled64=Convert.ToBoolean(cfg["enabled"]);}}catch{}
         Switch64();
         open.Click+=async(o,e)=>{await Init64(true);};
@@ -971,6 +974,33 @@ public sealed partial class NeonaCommunicationHost
                 await Cancel64();Stop64();phrase64=p;finish67=f;Enable64(enabled64);win.Close();};
             win.ShowDialog();
         };
+    }
+    // Owner-only local monitor; independent, non-modal and never an agent workspace.
+    const string MonitorUrl685="http://127.0.0.1:18788/activity";
+    Window monitorWindow685;
+    static bool MonitorUrl685Allowed(string url){return String.Equals(url,MonitorUrl685,StringComparison.Ordinal);}
+    async Task ShowMonitor685(){
+        if(stopping||sharedEnvironment==null||!OwnerUiAllowed())return;
+        if(monitorWindow685!=null){if(monitorWindow685.WindowState==WindowState.Minimized)monitorWindow685.WindowState=WindowState.Normal;monitorWindow685.Activate();return;}
+        var web=new WebView2();
+        var box=new Window{Owner=window,Title="Neona · Активность MCP",Width=1080,Height=690,MinWidth=650,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Content=web};
+        monitorWindow685=box;
+        bool closed=false;
+        box.Closed+=(o,e)=>{closed=true;if(ReferenceEquals(monitorWindow685,box))monitorWindow685=null;try{web.Dispose();}catch{}};
+        try{
+            box.Show();
+            var options=sharedEnvironment.CreateCoreWebView2ControllerOptions();options.ProfileName="neona-public-monitor";options.IsInPrivateModeEnabled=true;
+            await web.EnsureCoreWebView2Async(sharedEnvironment,options);
+            if(closed||stopping)return;
+            var c=web.CoreWebView2;
+            if(c.Profile.ProfileName!=options.ProfileName||!c.Profile.IsInPrivateModeEnabled)throw new IOException("monitor isolation failed");
+            c.Settings.AreHostObjectsAllowed=false;c.Settings.IsWebMessageEnabled=false;c.Settings.IsPasswordAutosaveEnabled=false;c.Settings.AreDevToolsEnabled=false;
+            c.PermissionRequested+=(o,e)=>{e.State=CoreWebView2PermissionState.Deny;};
+            c.NewWindowRequested+=(o,e)=>{e.Handled=true;};
+            c.NavigationStarting+=(o,e)=>{if(!MonitorUrl685Allowed(e.Uri))e.Cancel=true;};
+            c.NavigationCompleted+=(o,e)=>{if(!closed&&!e.IsSuccess)box.Title="Neona · MCP — сервер недоступен";};
+            c.Navigate(MonitorUrl685);
+        }catch{if(!closed){box.Content=new TextBlock{Text="Не удалось открыть локальный монитор. Проверьте запуск MCP-сервера и откройте снова.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(20)};}}
     }
     bool Valid64(string p){return p!=null&&p.Length<=60&&System.Text.RegularExpressions.Regex.IsMatch(p,@"^[а-яА-ЯёЁ]+( [а-яА-ЯёЁ]+){0,7}\z");}
     void Switch64(){miraSwitch64.Content=enabled64?"Выключить голос":"Включить голос";Note64(enabled64?"Проверяю вкладку Dot…":"Голос выключен · «"+phrase64+"»");}
