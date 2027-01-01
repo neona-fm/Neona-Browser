@@ -21,7 +21,7 @@ PORT=18787
 PIPE=r"\\.\pipe\Neona.Browser.Public.v1"
 EXPECTED_EXE=Path(__file__).resolve().with_name("NeonaBrowser.exe")
 EXPECTED_SHA256=EXPECTED_EXE.with_suffix(".sha256").read_text("ascii").strip()
-VERSION="1.2.2"
+VERSION="2.0.0"
 VERSIONS=("2025-03-26","2025-06-18","2025-11-25")
 MODERN="2026-07-28"
 MAX_BODY=524288
@@ -221,11 +221,11 @@ TOOLS={
         "annotations":{"readOnlyHint":False,"destructiveHint":False,"openWorldHint":True}},
     "browser_slot_file_upload":{
         "title":"Neona Browser — прикрепить файл в слоте «Связь»",
-        "description":"Attach 1–8 existing absolute local files to an explicitly selected communication slot via its own WebView2 file input and Chromium DevTools. Does not open native dialogs or send the message. inspect_only=true previews file input candidates without attaching anything.",
+        "description":"Attach 1–8 existing absolute local files (up to 512 MiB total) to an explicitly selected communication slot via its own WebView2 file input and Chromium DevTools. Does not open native dialogs or send the message. inspect_only=true with paths=[] previews file input candidates without attaching anything. Check actual attachment or processing before sending.",
         "inputSchema":{"type":"object","properties":{
             "service":{"type":"string","enum":["telegram","whatsapp","max","vk","instagram"]},
             "profile":{"type":"string","enum":["work","personal"]},
-            "paths":{"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":8}]},
+            "paths":{"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"},"minItems":0,"maxItems":8}]},
             "inspect_only":{"type":"boolean","description":"Report file input candidates without selecting files."}
         },"required":["service","profile","paths"],"additionalProperties":False},
         "annotations":{"readOnlyHint":False,"destructiveHint":False,"openWorldHint":True}},
@@ -254,10 +254,10 @@ LOCK4=threading.RLock()
 leases={}
 recent=deque(maxlen=80)
 READ4="frames opened dialog transfers viewport downloads read search controls links images headings tables errors status wait_text wait_gone wait_element wait_enabled wait_loaded".split()
-ACT4="download cancel_download feed format insert point_click point_double point_hover point_drag accept_dialog dismiss_dialog cleanup scroll click double hover drag key fill clear check select verify document resource full crop navigate reload back forward close_tab move_tab new_tab create_group rename_group close_group acquire release".split()
+ACT4="activate_tab download cancel_download feed format insert point_click point_double point_hover point_drag accept_dialog dismiss_dialog cleanup scroll click double hover drag key fill clear check select verify document resource full crop navigate reload back forward close_tab move_tab new_tab create_group rename_group close_group acquire release".split()
 for key,actions,desc in [
  ("browser_page",READ4,"Read ordinary tab text in chunks, search, list controls and refs, links, images, tables, errors or wait. offset starts at 0. Use exact tab_id. frames gives frame IDs for frame parameter. viewport returns shot for point actions. transfers tracks downloads. opened gives popup tab. dialog checks JS dialog."),
- ("browser_action",ACT4,"document without ref saves current .pdf up to 8 MiB. Manage named groups and ordinary tabs. Use ref from browser_page, target for drag. group is exact group ID. acquire returns a lease token for exclusive changes. Only close temporary agent tabs or empty agent groups. point_click/hover/double/drag need viewport shot and image x,y, plus x2,y2 for drag. download uses link/button ref, cancel_download uses job. format value bold/italic/underline/strikeThrough/undo/redo/insertOrderedList/insertUnorderedList/removeFormat. feed scrolls up to limit steps.")]:
+ ("browser_action",ACT4,"activate_tab selects an already loaded exact named-group tab. Confirm focused then refresh controls. dispatched is never proof of effect. document without ref saves current .pdf up to 8 MiB. Manage named groups and ordinary tabs. Use ref from browser_page, target for drag. group is exact group ID. acquire returns a lease token for exclusive changes. Use browser_tabs first: title, agent_opened (own unadopted temporary provenance), close_reason and next_arguments. A null close_reason permits an attempt; the action still checks the page for active work and unsaved input. Only close own temporary tabs or empty agent groups. Never close owner or unknown tabs. point_click/hover/double/drag need viewport shot and image x,y, plus x2,y2 for drag. download uses link/button ref, cancel_download uses job. format value bold/italic/underline/strikeThrough/undo/redo/insertOrderedList/insertUnorderedList/removeFormat. feed scrolls up to limit steps.")]:
     props={k:{"type":"string"} for k in "tab_id group label url query ref target key value lease agent frame shot job".split()}
     props.update(action={"type":"string","enum":actions},checked={"type":"boolean"})
     for k in ("delta","limit","offset","timeout_ms","x","y","x2","y2"):props[k]={"type":"integer"}
@@ -281,7 +281,7 @@ def vk_groups(cmd):
         if not call("click",element_id="@vk:more").get("ok"):return fail4("scroll_failed")
         time.sleep(1.7)
     return dict(ok=True,count=len(seen),groups=list(seen.items()),role_verified=False,compare_with_vk_total=True)
-VK_HELP=dict(ok=True,version="1.2.1",read_only=True,
+VK_HELP=dict(ok=True,version=VERSION,read_only=True,
     dm="Открыть точный диалог: @vk:dm или @vk:dm:PEER_ID. Сверить получателя, message_id и весь текст; click prepare_element_id, подтвердить только delete_for_all=true и выбранное сообщение через confirm_element_id. Отмена: cancel_element_id. Никогда только у себя. Не повторять неопределённую отправку.",
     post_media="find @vk:post-media → posts. @vk:post-media:POST_ID → attachments. @vk:post-file:POST_ID:REF → path. REF привязан к профилю и карточке, 5 минут, 32 MiB. complete=false — часть фото недоступна; downloadable=true — подтверждённый источник. Не публиковать и не писать автору на основании неполных фото. Глобальный @media не использовать для оценки конкретной записи.",
     find="browser_slot_find @vk:GROUP_ID:state — home, admin, dialogs, editor, attachments, busy. @vk:GROUP_ID:comments:POST_ID. @vk:groups — список; @vk:managed / @vk:sync — управляемые.",
@@ -454,6 +454,7 @@ TG_HELP=dict(ok=True,read_only=True,flow="Открой нужный канал, 
 TOOLS['browser_slot_find']['description']+=" VK wall deletion: @vk:post-delete:-GROUP_POST; inspect exact target, prepare then confirm only explicit deletion. VK scoped @vk:post-media:POST_ID, @vk:post-file:POST_ID:REF; @vk:dm:PEER_ID. Never use global @media for proposed posts. Telegram обычная отложка: @tg:help, @tg:state."
 TOOLS['browser_slot_click']['description']+=" VK wall delete: exact @vk:post-delete-prepare/confirm/cancel IDs; confirm only explicitly authorized target. VK DM: exact prepare/confirm/cancel token from listing; confirm only explicit delete_for_all=true. Telegram обычные посты: @tg:calendar opens native schedule; use fresh @tg:pick/confirm IDs and verify date/time, then @tg:queue. Never immediate send."
 def prepare4(name,args):
+    if name=="browser_ops":return valid693(args)
     if name not in ("browser_page","browser_action","browser_diagnostics"):
         if not isinstance(args,dict):raise ValueError()
         args=args.copy();token=args.pop("lease",None)
@@ -488,7 +489,7 @@ def prepare4(name,args):
 def fail4(err):return dict(ok=False,error=err)
 def diagnostics4():
     now=time.monotonic()
-    active=[dict(group=g,agent=v[1],seconds=int(v[2]-now)) for g,v in list(leases.items()) if v[2]>now]
+    active=[dict(group=g,agent='unknown',seconds=int(v[2]-now)) for g,v in list(leases.items()) if v[2]>now]
     return dict(ok=True,version=VERSION,tools=list(TOOLS),active=active,summary=f"MCP {VERSION} · {len(TOOLS)} команд · 127.0.0.1:{PORT}\n"+", ".join(TOOLS)+"\nЗанятые группы "+json.dumps(active,ensure_ascii=False),journal="\n".join(list(recent)[-25:][::-1]))
 def folder5(g):
     f=ROOT4/(g+".folder")
@@ -526,6 +527,7 @@ def loading628(tid):
                 hint="Вкладка ещё загружается. Повторите запрос через секунду без перезагрузки. Перед вводом или нажатием заново найдите элемент.")
 
 def run628(name,cmd,wait_seconds=10):
+    if name=="browser_ops":return ops693(cmd)
     tid=cmd.get("tab_id","")
     op=cmd.get("action","")
     ordinary=tid.startswith("ordinary:")
@@ -637,12 +639,17 @@ def dispatch4(name,c):
             if mode=="3" and c.get("paths") and any(not Path(p).resolve().is_relative_to(folder5(g).resolve()) for p in c["paths"]):return fail4("exchange_only")
             l=leases.get(g)
             if l and l[2]<=time.monotonic():leases.pop(g,None);l=None
+            if not l:scopes693.pop(g,None)
+            if l and not read and g in scopes693 and op!='release' and (op=='acquire' or c.get('tab_id')!=scopes693[g] or op=='move_tab'):return fail4('handoff_scope')
             if token and not l and op!="acquire" and g==group:return fail4("lease_expired")
+            if not read:
+                expire693()
+                if any(h['group']==g and h['state'] in ('pending','accepted') for h in HAND693.values()):return fail4('handoff_waiting')
             if l and not read and token!=l[0]:return fail4("group_busy")
             if l and token==l[0]:leases[g]=(token,l[1],time.monotonic()+120)
         if re.fullmatch("[a-f0-9]{32}|owner",group):
             try:
-                who=re.sub(r'[^а-яА-ЯёЁa-zA-Z0-9 ._-]','',str(c.get('agent') or leases.get(group,('', 'AI'))[1]))[:32]
+                who='unknown'
                 ROOT4.mkdir(exist_ok=True)
                 (ROOT4/(group+'.last')).write_text(who+' · '+str(op)[:26]+' · '+time.strftime('%H:%M:%S'),encoding='utf-8')
             except OSError:pass
@@ -653,7 +660,7 @@ def dispatch4(name,c):
             return dict(ok=True,lease=t,ttl=120)
         if op=="release":
             if not token:return fail4("lease_required")
-            leases.pop(group,None);return dict(ok=True)
+            leases.pop(group,None);scopes693.pop(group,None);return dict(ok=True)
     if name=="browser_page" and op=="controls":
         d=bridge(c)
         if d.get("ok") and op=="controls" and not d.get("items"):d["hint"]="No match. Shorten query, remove offset, inspect frames or wait_loaded."
@@ -695,6 +702,7 @@ def uniq_json(raw):
     return json.loads(raw,object_pairs_hook=pairs)
 
 class OrdinaryUploadSizeError(ValueError): pass
+class SlotUploadSizeError(ValueError): pass
 
 def normalized_args(name,args):
     if not isinstance(args,dict) or name not in TOOLS:
@@ -778,11 +786,11 @@ def normalized_args(name,args):
             if not f.is_file() or f.is_symlink():
                 raise ValueError("File missing or link")
             n=f.stat().st_size
-            if n<=0 or n>52428800:
-                raise ValueError("Unsupported file size")
+            if n<=0 or n>536870912:
+                raise SlotUploadSizeError("Messenger slot file must be nonempty and at most 512 MiB")
             total+=n
-            if total>52428800:
-                raise ValueError("Files exceed upload limit")
+            if total>536870912:
+                raise SlotUploadSizeError("Messenger slot upload total exceeds 512 MiB")
             resolved.append(str(f.resolve()))
         return {"id":uuid.uuid4().hex,"op":"slot_file_upload",
                 "service":args["service"],"profile":args["profile"],
@@ -1053,18 +1061,24 @@ def mcp_monitor_begin(name,args):
         service=args.get("service");service=service if isinstance(service,str) and service in MCP_MONITOR_SERVICES else ""
         profile=args.get("profile");profile=profile if service and profile in ("work","personal") else ""
         route=mcp_monitor_group(args)
+        if name=='browser_ops' and isinstance(args.get('slot_id'),str) and re.fullmatch('(vk|max|telegram|whatsapp|instagram):(personal|work)',args['slot_id']):service,profile=args['slot_id'].split(':')
+        if name=='browser_ops' and action in ('accept','resume','cancel','status') and isinstance(args.get('ticket'),str):
+            h=HAND693.get(args['ticket'],{})
+            args=dict(args,tab_id=h.get('tab_id',''))
+            if h.get('slot_id'):service,profile=h['slot_id'].split(':')
         host=""
         try:
             h=urlsplit(args.get("url","")).hostname
             if h in MCP_MONITOR_KNOWN_HOSTS:host=h
         except (ValueError,TypeError,AttributeError):pass
         run=uuid.uuid4().hex; now=time.monotonic()
-        MCP_MONITOR_RUNS[run]={"id":run,"started_utc":mcp_monitor_time(),"finished_utc":None,
-          "tool":name,"action":action,"group":route,"service":service,"profile":profile,
+        MCP_MONITOR_RUNS[run]={"id":run,**meta693(args),"started_utc":mcp_monitor_time(),"finished_utc":None,
+          "tool":name,"action":action,"group":route,"service":service,"profile":profile,"slot_id":service+":"+profile if service and profile else "",
           "host":host,"status":"running","duration_ms":None,"_started":now}
         MCP_MONITOR_ORDER.append(run)
         while len(MCP_MONITOR_ORDER)>MCP_MONITOR_LIMIT:
             MCP_MONITOR_RUNS.pop(MCP_MONITOR_ORDER.popleft(),None)
+        journal_save()
         return run
 def mcp_monitor_finish(run,status,data=None):
     if not run:return
@@ -1078,14 +1092,435 @@ def mcp_monitor_finish(run,status,data=None):
                         MCP_MONITOR_GROUPS[g["id"]]=g["name"][:80]
             host=data.get("host")
             if isinstance(host,str) and host in MCP_MONITOR_KNOWN_HOSTS:row["host"]=host
+        if isinstance(data,dict):
+            code=data.get('error')
+            if isinstance(code,str) and code in SAFE_ERRORS:row['error']=code
+            elif data.get('dispatched') is True and data.get('verified') is False:row['error']='dispatch_not_confirmed'
+            elif status!='ok':row['error']='failed'
+            if not row['tab_id'] and isinstance(data.get('tab_id'),str) and re.fullmatch(TAB693,data['tab_id']):
+                row['tab_id']=data['tab_id'];row['group_id']=row['tab_id'].split(':')[1]
         row.update(status=status if status in ("ok","error","invalid","interrupted") else "error",
                    finished_utc=mcp_monitor_time(),duration_ms=max(0,round((time.monotonic()-row["_started"])*1000)))
+        journal_save()
 def mcp_monitor_snapshot():
     with MCP_MONITOR_LOCK:
         rows=[{k:v for k,v in MCP_MONITOR_RUNS[r].items() if not k.startswith("_")} for r in reversed(MCP_MONITOR_ORDER) if r in MCP_MONITOR_RUNS]
-    return {"version":VERSION,"observed_utc":mcp_monitor_time(),"events":rows,"running":sum(r["status"]=="running" for r in rows),"scope":"Only MCP tool calls; not user browser activity. A successful tool call is not a verified publication."}
+    waits=[];reserved=[];transfers=[]
+    if LOCK4.acquire(blocking=False):
+        try:
+            expire693()
+            now=time.monotonic()
+            for h in HAND693.values():
+                if h['state'] not in ('accepted','pending'):
+                    transfers.append(dict(route=h['tab_id'] or h.get('slot_id'),state='expired' if h.get('expired') else h['state'],stamp=h['updated']))
+                    continue
+                route=h['tab_id'] or h.get('slot_id')
+                waits.append(dict(ticket=h['ticket'],tab_id=route,route=route,state=h['state'],reason=h['reason'],kind='waiting',stamp=h['updated'],ttl=max(0,int(h['_until']-now))))
+            for g,(token,_,until) in list(leases.items()):
+                if until>now and g not in [h['group'] for h in HAND693.values() if h['state'] in ('pending','accepted')] and re.fullmatch(ID693,g) and allowed693(g):
+                    reserved.append(dict(route=scopes693.get(g,g),kind='reserved',ttl=int(until-now)))
+        finally:LOCK4.release()
+    return {"journal":journal_state,"waiting":waits,"reserved":reserved,"transfers":transfers[::-1],"version":VERSION,"observed_utc":mcp_monitor_time(),"events":rows,"running":sum(r["status"]=="running" for r in rows),"scope":"Only MCP tool calls; not user browser activity. A successful tool call is not a verified publication."}
 
-MCP_MONITOR_HTML="<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Neona — MCP в реальном времени</title><style>:root{color-scheme:dark;font:16px system-ui;background:#08151d;color:#eef6fa}body{margin:0;padding:24px}header{display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap;border-bottom:1px solid #34515f;padding-bottom:15px}h1{margin:0;font-size:30px}p{color:#aac0ca}#state{color:#72dfc4}main{overflow:auto}table{width:100%;border-collapse:collapse;min-width:780px}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #203742;white-space:nowrap}th{color:#a7c7d0;font-size:13px;font-weight:600;position:sticky;top:0;background:#112732}tbody tr:nth-child(even){background:#10232c}.running{color:#c4a0f1}.ok{color:#7ce6b2}.error,.invalid,.interrupted{color:#ff9797}.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:15px 0}input,button,select{font:inherit;background:#17323f;color:#eef6fa;border:1px solid #385764;border-radius:8px;padding:8px 12px}input{flex:1;min-width:140px}button{cursor:pointer}.small{font-size:13px}#counts{font-weight:bold}td:first-child{font-variant-numeric:tabular-nums}</style></head><body><header><div><h1>Neona · MCP в реальном времени</h1><p>Только вызовы ИИ через MCP, не личные действия пользователя</p></div><div id=\"state\">Подключение…</div></header><div class=\"toolbar\"><span id=\"counts\">—</span><input id=\"filter\" placeholder=\"Поиск команды, группы или сервиса\"><select id=\"status\"><option value=\"\">Все результаты</option><option value=\"running\">В работе</option><option value=\"ok\">Вызов завершён</option><option value=\"error\">Ошибка</option><option value=\"invalid\">Недопустимый вызов</option><option value=\"interrupted\">Прерван</option></select><button id=\"pause\">Пауза отображения</button></div><main><table><thead><tr><th>Начало</th><th>Завершение</th><th>Команда</th><th>Группа</th><th>Сервис / профиль</th><th>Сайт</th><th>Результат</th><th>Время</th></tr></thead><tbody id=\"rows\"></tbody></table></main><p class=\"small\">Последние 300 вызовов текущего сеанса сервера. Статус «Вызов завершён» означает успешный ответ инструмента, не факт публикации. Автор запроса не всегда передаётся серверу; группа и профиль показывают маршрут, а не доказанную личность агента. Запросы, пароли, переписки, адреса страниц и содержимое файлов не записываются.</p><script>let paused=false,data={events:[]};let labels={running:'В работе',ok:'Вызов завершён',error:'Ошибка',invalid:'Недопустимый вызов',interrupted:'Прерван'};const E=id=>document.getElementById(id);const fmt=s=>s?new Date(s).toLocaleTimeString('ru-RU',{hour12:false}):'—';function render(){const q=E('filter').value.toLowerCase(),f=E('status').value;E('rows').replaceChildren();for(const e of data.events){if(f&&e.status!==f||q&&!([e.tool,e.action,e.group,e.service,e.host].join(' ').toLowerCase().includes(q)))continue;let row=document.createElement('tr');for(const [v,c] of [[fmt(e.started_utc),''],[fmt(e.finished_utc),''],[[e.tool,e.action].filter(Boolean).join(' / '),''],[e.group||'—',''],[[e.service,e.profile].filter(Boolean).join(' / ')||'—',''],[e.host||'—',''],[labels[e.status]||'—',e.status],[e.duration_ms===null?'—':e.duration_ms+' мс','']]){let td=document.createElement('td');td.textContent=v;td.className=c;row.append(td)}E('rows').append(row)}E('counts').textContent='Всего: '+data.events.length+' · Активно: '+(data.running||0)}async function tick(){if(paused)return;try{let r=await fetch('/activity/events',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);data=await r.json();E('state').textContent='MCP '+data.version+' · проверено '+fmt(data.observed_utc);render()}catch(e){E('state').textContent='Связь с MCP потеряна'}}E('filter').oninput=render;E('status').onchange=render;E('pause').onclick=()=>{paused=!paused;E('pause').textContent=paused?'Продолжить':'Пауза отображения';if(!paused)tick()};tick();setInterval(tick,1000)</script></body></html>"
+MCP_MONITOR_HTML='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Активность</title><style>\n*{box-sizing:border-box}body{background:#f3f6fb;color:#172840;font:15px \'Segoe UI\',sans-serif;margin:0;padding:22px}main{max-width:1140px;margin:auto}h1{font-size:24px;margin:0}p,small,time{color:#52637b}p{margin:6px 0 16px}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px;margin:16px 0}button,article,details{background:white;border:1px solid #dfe6ef;border-radius:12px;padding:13px;text-align:left;font:inherit;color:inherit;overflow-wrap:anywhere}button,summary{cursor:pointer}button[aria-pressed=true],button:hover{border-color:#406bc2;background:#eaf1ff}strong{display:block;font-size:25px}article,details{margin:9px 0}summary{list-style:none}summary:before{content:\'＋\';float:left;margin-right:8px}details[open] summary:before{content:\'−\'}section{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) auto;gap:12px;align-items:center}small,time{display:block;font-size:13px;margin-top:4px}em{border-radius:8px;padding:5px 9px;font:600 13px \'Segoe UI\';background:#ecf1f8;color:#375277} .active{background:#d5f6ed;color:#005c4b}.bad{background:#ffe6e6;color:#942937}.verify{background:#fff0c9;color:#744900;max-width:200px}.help{background:#ffefbf;color:#805200}.recent{background:#e4eeff;color:#2556a5}li{padding:9px 0;border-top:1px solid #edf0f6}ol{margin:10px 0 0;padding-left:28px}#note{font-weight:600} @media(max-width:700px){section{grid-template-columns:1fr}body{padding:12px}em{justify-self:start}}\n</style><main><h1>Активность помощников</h1><p>Группа показывает место работы. Личность помощника не подтверждена.</p><div id="note"></div><nav></nav><div id="requests"></div><div id="list"></div></main><script>\nconst words={opened:\'Проверка открытых страниц\',dialog:\'Проверка диалога\',transfers:\'Проверка передачи файлов\',viewport:\'Проверка области просмотра\',downloads:\'Проверка загрузок\',errors:\'Проверка ошибок\',cancel_download:\'Отмена загрузки\',feed:\'Просмотр ленты\',format:\'Форматирование\',insert:\'Вставка\',point_double:\'Двойное нажатие\',point_hover:\'Наведение\',point_drag:\'Перетаскивание\',accept_dialog:\'Подтверждение диалога\',dismiss_dialog:\'Закрытие диалога\',cleanup:\'Проверка временных вкладок\',double:\'Двойное нажатие\',hover:\'Наведение\',drag:\'Перетаскивание\',key:\'Нажатие клавиши\',check:\'Проверка переключателя\',document:\'Сохранение документа\',resource:\'Чтение ресурса\',full:\'Снимок страницы\',crop:\'Снимок области\',move_tab:\'Перемещение вкладки\',create_group:\'Создание группы\',rename_group:\'Изменение имени группы\',close_group:\'Закрытие группы\',tab_state:\'Проверка вкладки\',controls:\'Проверка кнопок и полей\',links:\'Поиск ссылок\',frames:\'Проверка встроенных страниц\',click:\'Нажатие кнопки\',point_click:\'Нажатие на странице\',fill:\'Заполнение поля\',read:\'Чтение страницы\',snapshot:\'Проверка страницы\',state:\'Обзор вкладок\',timeline:\'Просмотр истории\',preview:\'Проверка шага\',request:\'Запрос помощи\',accept:\'Принятие запроса\',resume:\'Продолжение работы\',cancel:\'Отмена запроса\',status:\'Проверка состояния\',close_tab:\'Закрытие вкладки\',new_tab:\'Открытие вкладки\',activate_tab:\'Выбор вкладки\',navigate:\'Переход по адресу\',acquire:\'Получение доступа\',release:\'Освобождение доступа\',scroll:\'Прокрутка\',search:\'Поиск на странице\',reload:\'Обновление страницы\',back:\'Переход назад\',forward:\'Переход вперёд\',images:\'Поиск изображений\',headings:\'Чтение заголовков\',tables:\'Чтение таблиц\',verify:\'Проверка результата\',clear:\'Очистка поля\',select:\'Выбор варианта\',download:\'Скачивание файла\',browser_groups:\'Проверка групп\',browser_tabs:\'Обзор вкладок\',browser_slots:\'Проверка профилей\',browser_page:\'Проверка страницы\',browser_read:\'Чтение страницы\',browser_open:\'Открытие вкладки\',browser_account:\'Проверка входа\',browser_diagnostics:\'Диагностика подключения\',find:\'Поиск элемента\',type:\'Ввод текста\',screenshot:\'Снимок страницы\',paste_text:\'Вставка текста\',file_upload:\'Прикрепление файла\'};\nconst reasons={captcha:\'Пройдите проверку на сайте\',login_required:\'Войдите в профиль вручную\',verify_effect:\'Проверьте результат действия\',agent_review:\'Требуется проверка помощником\',human_check:\'Проверьте страницу вручную\'};\nconst q=s=>document.querySelector(s),el=(tag,txt=\'\',cls=\'\')=>{let x=document.createElement(tag);x.textContent=txt;x.className=cls;return x};\nlet data,filter=\'all\',names={groups:{},tabs:{}},numbers=new Map(),opened=new Set();\nfunction place(r){let t=r.tab_id||r.slot_id||\'\',slot=r.service?r.service+\':\'+r.profile:t;if(/^(telegram|vk|max|instagram|whatsapp):/.test(slot))return slot.split(\':\')[0].toUpperCase()+\' · \'+(slot.endsWith(\':work\')?\'Рабочий профиль\':slot.endsWith(\':personal\')?\'Личный профиль\':\'Профиль\');if(t===\'mira:dot\')return \'Dot\';let g=r.group_id||t.split(\':\')[1],label=names.groups[g]||(g?\'Рабочая группа\':\'Браузер\');if(!t)return label;if(!numbers.has(t))numbers.set(t,numbers.size+1);return label+\' · \'+(names.tabs[t]||r.host||\'Вкладка\')+\' №\'+numbers.get(t)}\nconst clock=x=>x?new Date(x).toLocaleString(\'ru-RU\',{day:\'2-digit\',month:\'2-digit\',hour:\'2-digit\',minute:\'2-digit\',second:\'2-digit\'}):\'\';\nfunction when(r){return clock(r.started_utc)+(r.finished_utc?\' → \'+clock(r.finished_utc)+\' · \'+(r.duration_ms<1000?r.duration_ms+\' мс\':(r.duration_ms/1000).toFixed(1)+\' с\'):r.recovered_utc?\' · Восстановлено \'+clock(r.recovered_utc):\'\')}\nconst uncertain=new Set(["already_submitted_check_queue", "attachment_unconfirmed_check_preview", "dispatch_not_confirmed", "dispatch_unconfirmed", "effect_unconfirmed", "effect_unknown", "instagram_navigation_unconfirmed", "schedule_unconfirmed_check_queue", "send_unconfirmed_check_history", "slot_click_timeout", "slot_type_timeout", "upload_unconfirmed", "verify_effect", "vk_dm_changed_check_history_no_retry", "vk_dm_failed_check_history_no_retry", "vk_dm_timeout_check_dialog_no_retry", "vk_wall_delete_changed_check_wall_no_retry", "vk_wall_delete_failed_check_wall_no_retry", "vk_wall_delete_timeout_check_wall_no_retry"]);\nfunction kind(r){return uncertain.has(r.error)?\'verify\': r.status===\'running\'?\'active\':r.status===\'ok\'?\'ok\':\'bad\'}\nfunction action(r){if(r.status===\'running\'&&[\'browser_read\',\'browser_page\',\'browser_slot_read\'].includes(r.tool)&&[\'\',\'read\',\'controls\'].includes(r.action))return r.action===\'controls\'?\'Проверяет кнопки и поля\':\'Читает страницу\';return words[r.action]||words[r.tool]||words[r.tool.replace(/^browser_(tab|slot)_/,\'\')]||(/^wait_/.test(r.action)?\'Ожидание страницы\':\'Действие в браузере\')}\nfunction state(r){if(kind(r)===\'verify\')return \'Результат не подтверждён — проверьте\';return ({ok:\'Завершено\',running:\'Работает\',interrupted:\'Прервано\',invalid:\'Ошибка запроса\',error:\'Возникла ошибка\'})[r.status]}\nfunction draw(){\n if(!data)return;let age=Date.now()-Date.parse(data.observed_utc),stale=!(age>=-1000&&age<12000);\n q(\'#note\').textContent=stale?\'Нет свежих данных. Текущая работа неизвестна.\':\'Обновлено \'+clock(data.observed_utc)+\' · местное время · счётчики по маршрутам, помощь по запросам\'+(data.journal===\'ok\'?\'\':\' · запись истории недоступна\');\n let groups=new Map(),waits=stale?[]:data.waiting.filter(x=>x.ttl*1000>age);\n for(let r of data.events){if(stale&&r.status===\'running\')continue;let k=r.tab_id||r.slot_id||r.group_id||\'general\';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}\n let rows=[...groups].map(([k,a])=>{let r=a.find(x=>x.status===\'running\')||a[0],delta=Date.now()-Date.parse(r.finished_utc);return {k,a,r,recent:kind(r)===\'ok\'&&delta>=0&&delta<45000}}).sort((x,y)=>Number(kind(y.r)===\'active\')-Number(kind(x.r)===\'active\'));\n let keys=[[\'active\',\'Сейчас работают\'],[\'recent\',\'Недавно работали\'],[\'help\',\'Ждут помощи\'],[\'ok\',\'Завершено\'],[\'verify\',\'Проверить результат\'],[\'bad\',\'Ошибки\'],[\'all\',\'Все маршруты\']];\n let match=(x,f)=>f===\'all\'||(f===\'recent\'?x.recent:f===\'active\'?kind(x.r)===\'active\':x.a.some(y=>kind(y)===f));\n let nav=q(\'nav\');if(!nav.children.length)for(let [f,title] of keys){let btn=el(\'button\',title);btn.append(el(\'strong\'));btn.onclick=()=>{filter=f;draw()};nav.append(btn)}\n keys.forEach(([f],i)=>{let btn=nav.children[i];btn.lastChild.textContent=f===\'help\'?waits.length:rows.filter(x=>match(x,f)).length;btn.setAttribute(\'aria-pressed\',String(filter===f))});\n let req=q(\'#requests\');req.replaceChildren();if([\'help\',\'all\'].includes(filter))for(let w of waits){let a=el(\'article\',\'\',\'help\');a.append(el(\'b\',place(w)),el(\'div\',(w.state===\'accepted\'?\'Запрос принят · \':\'Нужна помощь · \')+reasons[w.reason]),el(\'small\',\'Откройте «Помощь» вверху окна\'));req.append(a)}\n let list=q(\'#list\');list.replaceChildren();for(let x of rows.filter(x=>match(x,filter))){let a=[\'ok\',\'bad\',\'verify\'].includes(filter)?x.a.filter(y=>kind(y)===filter):x.a,r=[\'ok\',\'bad\',\'verify\'].includes(filter)?a[0]:x.r;\n let d=el(\'details\'),s=el(\'summary\'),line=el(\'section\'),left=el(\'b\',place(r)),right=el(\'div\',action(r));left.append(el(\'small\',\'Последняя активность · \'+clock(x.a[0].finished_utc||x.a[0].recovered_utc||x.a[0].started_utc)+\' · шагов \'+a.length));right.append(el(\'time\',when(r)));line.append(left,right,el(\'em\',x.recent&&r===x.r?\'Недавно работал\':state(r),kind(r)));s.append(line);d.append(s);\n let ol=el(\'ol\');for(let z of (data.transfers||[])){if(z.route!==x.k)continue;let li=el(\'li\',({expired:\'Срок запроса истёк\',cancelled:\'Запрос отменён\',resumed:\'Продолжение разрешено\'})[z.state]);li.append(el(\'time\',clock(z.stamp)));ol.append(li)}for(let y of a){let li=el(\'li\',action(y)+\' · \'+state(y));li.append(el(\'time\',when(y)));ol.append(li)}d.append(ol);d.open=opened.has(x.k);d.ontoggle=()=>{if(d.isConnected)d.open?opened.add(x.k):opened.delete(x.k)};list.append(d)}\n if(!list.children.length&&!req.children.length)list.append(el(\'p\',\'Здесь пока нет событий.\'))\n}\nlet fetching=false;async function refresh(){if(fetching)return;fetching=true;let c=new AbortController(),timer=setTimeout(()=>c.abort(),4000);try{let r=await fetch(\'/activity/events\',{cache:\'no-store\',signal:c.signal});if(!r.ok)throw Error();data=await r.json()}catch{if(!data)q(\'#note\').textContent=\'Сервер недоступен\'}finally{clearTimeout(timer);fetching=false;draw()}}\nwindow.routes694=x=>{names=x};refresh();setInterval(refresh,2000);\n</script></html>'
+# 693. Только типизированные метаданные. Секреты доступа не входят в журнал.
+import secrets
+import hmac
+TAB693=r'ordinary:(?:owner|[a-f0-9]{32}):[a-f0-9]{32}'
+ID693=r'[a-f0-9]{32}'
+HAND693={}
+scopes693={}
+OPS693='state snapshot timeline preview request accept resume cancel status'.split()
+MCP_MONITOR_ACTIONS.update(OPS693)
+TOOLS['browser_ops']=dict(description='state: permitted groups/tabs + slots. snapshot(tab_id,offset,text_offset,revision): fresh semantic refs. timeline(step/group/tab_id/outcome) and preview(step) never execute writes. request(tab_id,lease,reason) or request(slot_id,reason) [slot pause only, shared access after resume] yields private claim, share only with designated recipient. accept(ticket,claim) rotates group lease. resume/cancel(ticket,lease). status(ticket). Human approval remains separate.',inputSchema=dict(type='object',additionalProperties=False,required=['action'],properties={**{k:dict(type='string') for k in 'slot_id step group tab_id revision outcome ticket claim lease'.split()},'action':dict(type='string',enum=OPS693),'reason':dict(type='string',enum=['human_check','agent_review','login_required','captcha','verify_effect']),'offset':dict(type='integer',minimum=0,maximum=100000),'text_offset':dict(type='integer',minimum=0,maximum=100000)}))
+def valid693(c):
+    p=TOOLS['browser_ops']['inputSchema']['properties']
+    if not isinstance(c,dict) or set(c)-set(p) or 'action' not in c:raise ValueError()
+    for k,v in c.items():
+        if p[k]['type']=='integer':
+            if type(v)!=int or not 0<=v<=100000:raise ValueError()
+        elif type(v)!=str or len(v)>100 or ('enum' in p[k] and v not in p[k]['enum']):raise ValueError()
+        elif k in ('ticket','claim','lease','step') and not re.fullmatch(ID693,v):raise ValueError()
+        elif k=='tab_id' and not re.fullmatch(TAB693,v):raise ValueError()
+        elif k=='group' and not re.fullmatch(ID693+'|owner',v):raise ValueError()
+    a=c['action']
+    required={'snapshot':['tab_id'],'preview':['step'],'request':['tab_id','reason','lease'],'accept':['ticket','claim'],'resume':['ticket','lease'],'cancel':['ticket','lease'],'status':['ticket']}
+    if 'slot_id' in c:
+        if a!='request' or 'tab_id' in c or 'lease' in c:raise ValueError()
+        required[a]=['slot_id','reason']
+    if set(required.get(a,[]))-set(c):raise ValueError()
+    return c.copy()
+
+def meta693(args):
+    t=args.get('tab_id')
+    t=t if isinstance(t,str) and (t=='mira:dot' or re.fullmatch(TAB693,t)) else ''
+    g=t.split(':')[1] if t.startswith('ordinary:') else args.get('group')
+    g=g if isinstance(g,str) and re.fullmatch(ID693+'|owner',g) else ''
+    return dict(tab_id=t,group_id=g,agent='unknown',session='unknown',local=datetime.now().astimezone().isoformat(timespec='seconds'))
+def allowed693(g):
+    if not re.fullmatch(ID693+'|owner',g):return False
+    p=ROOT4/(g+'.mode')
+    return not p.exists() or p.read_text().strip() in ('0','1','3')
+def tabs693(g):
+    if not allowed693(g):return fail4('owner_stopped')
+    return dispatch4('browser_tabs',prepare4('browser_tabs',dict(group=g)))
+def exact693(t):
+    d=tabs693(t.split(':')[1])
+    if not d.get('ok') or t in d.get('blocked_tab_ids',[]):return None
+    return next((x for x in d.get('tabs',[]) if x.get('tab_id')==t),None)
+def revision693(x,c):
+    v=hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=True).encode()).hexdigest()
+    if v==c.get('revision'):return dict(ok=True,unchanged=True,revision=v)
+    return dict(ok=True,revision=v,unchanged=False,**x)
+def route693(slot):
+    z={k:v for k,v in slot.items() if k in ('service','profile','state','slot_id','initialized','navigation_status','selected_by_owner')}
+    service=z.get('service');profile=z.get('profile')
+    z.update(next_tool='browser_slots',next_arguments={})
+    if service in MCP_MONITOR_SERVICES and profile in ('work','personal') and z.get('slot_id')==service+':'+profile and z.get('state')=='opened' and z.get('initialized') is True and not blocked693(z):
+        z.update(next_tool='browser_slot_read',next_arguments=dict(service=service,profile=profile),requires_open=True)
+    return z
+def state693(c):
+    d=dispatch4('browser_groups',prepare4('browser_groups',{}))
+    if not d.get('ok'):return d
+    groups=[x for x in d['groups'] if not x.get('closed') and allowed693(x['id']) and c.get('group',x['id'])==x['id']]
+    start=c.get('offset',0);out=[]
+    for x in groups[start:start+8]:
+        r=tabs693(x['id']);rows=[]
+        for y in r.get('tabs',[]):
+            if y.get('tab_id') in r.get('blocked_tab_ids',[]):continue
+            z={k:y[k] for k in 'tab_id state active active_in_group owner agent_opened title close_reason close_requires_page_check next_tool next_arguments epoch'.split() if k in y}
+            u=urlsplit(y.get('url') or '')
+            z['site']=u.hostname;z['url']=u._replace(query='',fragment='').geturl() if not u.username and not u.password else ''
+            if z.get('next_tool')=='browser_action' and (z.get('next_arguments') or {}).get('action')=='close_tab':
+                z['close_option']=dict(next_tool=z['next_tool'],next_arguments=z['next_arguments'],requires_page_check=True)
+            z.update(active=bool(y.get('active')),active_in_group=bool(y.get('active_in_group')),window_active=y.get('window_active'))
+            if z.get('state')!='loaded':z.update(next_tool='browser_tabs',next_arguments=dict(group=x['id']))
+            else:z.update(next_tool='browser_ops',next_arguments=dict(action='snapshot',tab_id=z['tab_id']))
+            rows.append(z)
+        out.append(dict(id=x['id'],name=x['name'],tabs=rows,available=bool(r.get('ok'))))
+    slots=dispatch4('browser_slots',prepare4('browser_slots',{}))
+    return revision693(dict(groups=out,slots=[route693(slot) for slot in slots.get('slots',[])],slots_available=bool(slots.get('ok')),next=start+8 if len(groups)>start+8 else None),c)
+def snapshot693(c):
+    t=c['tab_id'];before=exact693(t)
+    if not before or before.get('state')!='loaded':return fail4('live_tab_required')
+    def page(a,**kw):return dispatch4('browser_page',prepare4('browser_page',dict(action=a,tab_id=t,**kw)))
+    controls=page('controls',limit=20,offset=c.get('offset',0))
+    if not controls.get('ok'):return controls
+    body=page('read',query='@main693',limit=1200,offset=c.get('text_offset',0))
+    if not body.get('ok'):return body
+    after=exact693(t)
+    if not after or after.get('state')!='loaded' or any(before.get(k)!=after.get(k) for k in ('epoch','url')):return fail4('page_changed')
+    fields='ref role label expanded pressed disabled checked selected invalid required frame action'.split()
+    items=[{k:e[k] for k in fields if k in e} for e in controls.get('items',[])]
+    return revision693(dict(tab_id=t,epoch=after.get('epoch'),active=bool(after.get('active')),active_in_group=bool(after.get('active_in_group')),window_active=after.get('window_active'),items=items,main=body.get('text',''),next=controls.get('next'),text_next=body.get('next'),shadow_roots=controls.get('shadow_roots'),frames=body.get('frames'),unavailable=body.get('unavailable'),next_tool='browser_page',next_arguments=dict(action='controls',tab_id=t,offset=controls.get('next') or 0)),c)
+def history693(c):
+    with MCP_MONITOR_LOCK:
+        rows=[dict(MCP_MONITOR_RUNS[i]) for i in reversed(MCP_MONITOR_ORDER) if i in MCP_MONITOR_RUNS]
+    rows=[{k:v for k,v in r.items() if not k.startswith('_')} for r in rows if all(c.get(k,r[f])==r[f] for k,f in [('step','id'),('group','group_id'),('tab_id','tab_id'),('outcome','status')]) and (not r['group_id'] or allowed693(r['group_id']))]
+    n=c.get('offset',0)
+    return rows[n:n+50]
+def expire693():
+    for h in HAND693.values():
+        if h['state'] in ('pending','accepted'):
+            l=leases.get(h['group'])
+            if not l or l[0]!=h['_lease'] or l[2]<=time.monotonic() or h['_until']<=time.monotonic() or ('slot_id' not in h and not allowed693(h['group'])):
+                if l and l[0]==h['_lease']:leases.pop(h['group'],None);scopes693.pop(h['group'],None)
+                h.update(state='cancelled',expired=True,updated=mcp_monitor_time())
+def transfer693(c):
+    a=c['action']
+    with LOCK4:
+        expire693()
+        if a=='request':
+            t=c['tab_id'];g=t.split(':')[1];l=leases.get(g)
+            if g in scopes693 and scopes693[g]!=t:return fail4('handoff_scope')
+            if g=='owner' or not l or l[0]!=c['lease'] or l[2]<=time.monotonic():return fail4('lease_expired')
+            if any(x['group']==g and x['state'] in ('pending','accepted') for x in HAND693.values()):return fail4('handoff_busy')
+            tab=exact693(t)
+            if not tab or tab.get('state')!='loaded':return fail4('live_tab_required')
+            if len(HAND693)>=128:
+                old=next((k for k,x in HAND693.items() if x['state'] in ('cancelled','resumed')),None)
+                if not old:return fail4('queue_full')
+                HAND693.pop(old)
+            key=uuid.uuid4().hex;claim=secrets.token_hex(16)
+            recent=[dict(step=r['id'],tool=r['tool'],status=r['status']) for r in history693(dict(tab_id=t)) if r['status']!='running'][:3]
+            h=HAND693[key]=dict(ticket=key,tab_id=t,group=g,reason=c['reason'],history=recent,state='pending',updated=mcp_monitor_time(),last_check=tab['state'],_lease=l[0],_claim=hashlib.sha256(claim.encode()).digest(),_until=l[2],_epoch=tab.get('epoch'))
+            return dict(ok=True,ticket=key,claim=claim,state='pending',expires_in=max(0,int(l[2]-time.monotonic())))
+        h=HAND693.get(c['ticket'])
+        if not h:return fail4('unknown_ticket')
+        g=h['group'];extra={}
+        if not allowed693(g):return fail4('owner_stopped')
+        if a!='status':
+            if h['state'] not in ('accepted','pending'):return fail4('handoff_closed')
+            if a=='accept':
+                if h['state']!='pending' or not hmac.compare_digest(h['_claim'],hashlib.sha256(c['claim'].encode()).digest()):return fail4('invalid_claim')
+            elif c['lease']!=h['_lease']:return fail4('lease_required')
+            if a=='cancel':
+                h['state']='cancelled';leases.pop(g,None);scopes693.pop(g,None)
+            else:
+                tab=exact693(h['tab_id']);expire693()
+                if h['state']=='cancelled' or not tab or tab.get('state')!='loaded':return fail4('recheck_required')
+                if a=='accept':
+                    if h['_epoch']!=tab.get('epoch'):return fail4('page_changed')
+                    token=secrets.token_hex(16);until=time.monotonic()+120
+                    scopes693[g]=h['tab_id'];leases[g]=(token,'unknown',until);h.update(state='accepted',_lease=token,_until=until)
+                    extra=dict(lease=token,ttl=120)
+                elif h['state']=='accepted':h['state']='resumed'
+                else:return fail4('accept_first')
+                h['last_check']=tab['state']
+            h['updated']=mcp_monitor_time()
+        return dict(ok=True,**{k:v for k,v in h.items() if not k.startswith('_')},**extra,next_tool='browser_ops',next_arguments=dict(action='snapshot',tab_id=h['tab_id']))
+def ops693(c):
+    a=c['action']
+    if a=='state':return state693(c)
+    if a=='snapshot':return snapshot693(c)
+    if a=='timeline':return dict(ok=True,events=history693(c),retention=300)
+    if a=='preview':
+        rows=history693(c)
+        if not rows or not rows[0]['tab_id'] or rows[0]['tool']!='browser_page' or rows[0]['action'] not in ('controls','read','headings') or rows[0]['status']!='ok':return fail4('not_replayable')
+        return dict(snapshot693(dict(tab_id=rows[0]['tab_id'])),preview=True,executed_original=False)
+    if 'slot_id' in c or 'slot_id' in HAND693.get(c.get('ticket'),{}):return dict(slot693(c),exclusive_after_resume=False,capability='pause_only')
+    return transfer693(c)
+
+# Передача только уже открытого service:profile. Никакого slot_read при проверке.
+def open693(slot):
+    if not re.fullmatch(r'[a-z]{2,20}:(?:work|personal)',slot):return False
+    d=bridge(dict(op='slots',id=uuid.uuid4().hex))
+    return d.get('ok') and any(x.get('slot_id')==slot and x.get('initialized') and x.get('state')=='opened' for x in d.get('slots',[]))
+def slot693(c):
+    with LOCK4:
+        expire693()
+        a=c['action'];slot=c.get('slot_id','')
+        if a=='request':
+            if not open693(slot):return fail4('open_slot_required')
+            if any(h['group']==slot and h['state'] in ('pending','accepted') for h in HAND693.values()):return fail4('handoff_busy')
+            if len(HAND693)>=128:
+                k=next((k for k,h in HAND693.items() if h['state'] in ('cancelled','resumed')),None)
+                if not k:return fail4('queue_full')
+                HAND693.pop(k)
+            key=uuid.uuid4().hex;token=secrets.token_hex(16);claim=secrets.token_hex(16)
+            leases[slot]=(token,'unknown',time.monotonic()+120)
+            hist=[dict(step=r['id'],tool=r['tool'],status=r['status']) for r in history693({}) if r.get('slot_id')==slot and r['status']!='running'][:3]
+            HAND693[key]=dict(ticket=key,slot_id=slot,tab_id='',group=slot,state='pending',history=hist,reason=c['reason'],updated=mcp_monitor_time(),last_check='opened',_claim=hashlib.sha256(claim.encode()).digest(),_lease=token,_until=leases[slot][2])
+            return dict(ok=True,state='pending',ticket=key,claim=claim,lease=token,ttl=120)
+        h=HAND693[c['ticket']];slot=h['slot_id'];extra={}
+        if a!='status':
+            if h['state'] not in ('pending','accepted'):return fail4('handoff_closed')
+            if a=='accept':
+                if h['state']!='pending' or not hmac.compare_digest(h['_claim'],hashlib.sha256(c['claim'].encode()).digest()):return fail4('invalid_claim')
+            elif h['_lease']!=c['lease']:return fail4('lease_required')
+            if a!='cancel' and (not open693(slot) or time.monotonic()>=h['_until']):return fail4('recheck_required')
+            if a=='accept':
+                token=secrets.token_hex(16);leases[slot]=(token,'unknown',time.monotonic()+120)
+                h.update(state='accepted',_lease=token,_until=leases[slot][2]);extra=dict(lease=token,ttl=120)
+            elif a=='cancel' or h['state']=='accepted':
+                h['state']='cancelled' if a=='cancel' else 'resumed';leases.pop(slot,None)
+            else:return fail4('accept_first')
+            h['updated']=mcp_monitor_time()
+        return dict(ok=True,**{k:v for k,v in h.items() if not k.startswith('_')},**extra,next_tool='browser_slots',next_arguments={})
+def blocked693(cmd):
+    if not cmd.get('service') or not cmd.get('profile'):return False
+    with LOCK4:
+        expire693()
+        return any(h.get('slot_id')==cmd['service']+':'+cmd['profile'] and h['state'] in ('pending','accepted') for h in HAND693.values())
+
+# Никаких команд из файла. Только метаданные существующей вкладки.
+JOBS693=ROOT4/'checks693.json'
+job_lock693=threading.Lock()
+def atomic693(path,text):
+    path.parent.mkdir(exist_ok=True)
+    tmp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
+    tmp.write_text(text,encoding='utf-8');os.replace(tmp,path)
+def runjob693(j,now):
+    if not isinstance(j,dict) or j.get('enabled') is not True or j.get('kind')!='tab_state':return 'disabled'
+    t=j.get('tab_id','');period=j.get('seconds')
+    if not isinstance(t,str) or not re.fullmatch('ordinary:'+ID693+':'+ID693,t) or type(period)!=int or period not in (0,300,900,3600,86400):return 'invalid'
+    if not re.fullmatch(ID693,str(j.get('id',''))):return 'invalid'
+    g=t.split(':')[1]
+    with LOCK4:
+        if not allowed693(g) or (g in leases and leases[g][2]>time.monotonic()):return 'busy'
+    if not job_lock693.acquire(False):return 'busy'
+    try:
+        stamp=ROOT4/('job693-'+hashlib.sha256(t.encode()).hexdigest()[:32])
+        bucket=int(now)//period if period else j['id']
+        key=str(period)+'-'+str(bucket)
+        if stamp.exists() and stamp.read_text()==key:
+            job_lock693.release();return 'duplicate'
+        atomic693(stamp,key)
+        event=mcp_monitor_begin('browser_ops',dict(action='tab_state',tab_id=t))
+        def worker():
+            try:
+                tab=exact693(t)
+                mcp_monitor_finish(event,'ok' if tab and tab.get('state')=='loaded' else 'error')
+            except Exception:mcp_monitor_finish(event,'error')
+            finally:job_lock693.release()
+        th=threading.Thread(target=worker,daemon=True);th.start()
+    except Exception:
+        job_lock693.release();raise
+    th.join(5)
+    if th.is_alive():mcp_monitor_finish(event,'interrupted');return 'timeout'
+    return 'finished'
+MCP_MONITOR_ACTIONS.add('tab_state')
+def scheduler693():
+    while True:
+        time.sleep(10)
+        try:
+            if JOBS693.exists() and JOBS693.stat().st_size<16384:
+                jobs=uniq_json(JOBS693.read_text(encoding='utf-8'))
+                if type(jobs)==list and len(jobs)<=8:
+                    for job in jobs:
+                        if runjob693(job,time.time()) in ('timeout','busy'):continue
+        except Exception:pass
+# Состояние окна. Здесь нет содержимого страниц и секретов доступа.
+def ux694(snapshot,now):
+    def age(stamp):
+        try:return (now-datetime.fromisoformat(stamp.replace('Z','+00:00'))).total_seconds()
+        except (AttributeError,ValueError,TypeError,OverflowError):return float('inf')
+    if not 0<=age(snapshot.get('observed_utc'))<12:return []
+    with MCP_MONITOR_LOCK:
+        live={k for k,v in MCP_MONITOR_RUNS.items() if v.get('status')=='running'}
+    rows={}
+    for r in snapshot['events']:
+        if not isinstance(r,dict):continue
+        t=r.get('tab_id') or r.get('slot_id')
+        if not isinstance(t,str) or not t:continue
+        if r.get('status')=='running':
+            if isinstance(r.get('id'),str) and r['id'] in live:rows[t]=dict(route=t,kind='running',stamp=r.get('started_utc'))
+        elif t not in rows:
+            stamp=r.get('finished_utc') or r.get('recovered_utc')
+            elapsed=age(stamp)
+            if elapsed<0 or elapsed==float('inf'):continue
+            kind=('recent' if elapsed<45 else 'idle') if r.get('status')=='ok' else ('error' if elapsed<30 else 'idle')
+            if r.get('error') in VERIFY_ERRORS:kind='verify' if elapsed<45 else 'idle'
+            rows[t]=dict(route=t,kind=kind,stamp=stamp)
+    result=[x for x in rows.values() if x['kind']!='idle']
+    return snapshot.get('waiting',[])+result+snapshot.get('reserved',[])
+
+def pulse693():
+    while True:
+        try:
+            snap=mcp_monitor_snapshot()
+            rows=ux694(snap,datetime.now(timezone.utc))
+            if journal_state!='disabled':
+                journal_safe()
+                atomic693(JDIR/'activity694.json',json.dumps(dict(at=snap['observed_utc'],rows=rows),separators=(',',':')))
+            old={}
+            for row in rows:
+                if row['kind'] in ('waiting','running','error'):old.setdefault(row['route'],row['kind'])
+            atomic693(ROOT4/'activity693.txt','\n'.join(t+' '+s for t,s in old.items()))
+        except Exception:pass
+        time.sleep(2)
+
+def suggestion694(cmd,data):
+    if data.get('error') in VERIFY_ERRORS or data.get('dispatched') is True and data.get('verified') is False:
+        data['result_notice']='Результат не подтверждён — проверьте. Не повторяйте действие автоматически.'
+        if data.get('error')!='verify_effect':return
+    if data.get('ok') or data.get('error') not in ('login_required','captcha','verify_effect','human_check'):return
+    t=cmd.get('tab_id','')
+    if t and re.fullmatch(TAB693,t) and t.split(':')[1]!='owner':
+        # Токен остаётся у вызывающего клиента.
+        data['help_request']=dict(next_tool='browser_ops',next_arguments=dict(action='request',reason=data['error'],tab_id=t),required_from_caller=['lease'])
+    elif cmd.get('service') in MCP_MONITOR_SERVICES and cmd.get('profile') in ('personal','work'):
+        data['help_request']=dict(next_tool='browser_ops',next_arguments=dict(action='request',reason=data['error'],slot_id=cmd['service']+':'+cmd['profile']))
+# Восстановление только метаданных. Отдельный каталог текущего пользователя.
+import subprocess as _sp
+JDIR=ROOT4/'journal693'
+JFILE=JDIR/'events.json'
+journal_state='disabled'
+SAFE_ERRORS=frozenset(['accept_first', 'account_script_unavailable', 'action_missing', 'activation_not_visible', 'activation_required', 'activation_requires_live_tab', 'already_submitted_check_queue', 'article_chooser_changed', 'article_editor_missing', 'article_editor_not_detected', 'article_file_chooser_timeout', 'article_image_required', 'article_not_ready', 'article_one_image_required', 'article_paste_mismatch_inspect_draft', 'article_profile_mismatch', 'article_step_failed', 'assignment_required', 'attachment_unconfirmed_check_preview', 'audio_decode_failed', 'blocked', 'blocked_type', 'browser_bridge_unavailable', 'browser_stopping', 'busy', 'button_obstructed', 'calendar_changed_refind', 'cancelled', 'captcha', 'capture_failed', 'capture_invalid_jpeg', 'capture_no_data', 'capture_safety_timeout', 'capture_sensitive_page_denied', 'capture_timeout', 'capture_too_large', 'caret_stale_reselect', 'changed_or_stopped', 'close_failed', 'comment_not_unique', 'completed_job_required', 'context_changed', 'create_missing', 'devtools_file_input_failed', 'devtools_runtime_failed', 'dialog', 'dialog_open', 'dialog_pending', 'dispatch_not_confirmed', 'dispatch_unconfirmed', 'dot_capture_invalid', 'dot_capture_not_ready_or_sensitive', 'dot_changed_during_capture', 'dot_loading', 'dot_tab_missing', 'dot_url_mismatch', 'dot_webview_pending', 'download_busy', 'download_folder_unavailable', 'download_pending', 'draft_already_open', 'duplicate_request', 'editor_changed_refind', 'editor_not_ready', 'editor_read_only', 'editor_required', 'editor_selection_lost', 'effect_unconfirmed', 'effect_unknown', 'element_missing', 'element_not_editable', 'empty_form_required', 'empty_search', 'error_page', 'exchange_only', 'failed', 'ffmpeg_missing', 'figure_pending_or_misplaced', 'file_input_changed', 'file_input_not_resolved', 'file_link_denied', 'file_missing', 'file_not_selected', 'file_unreadable', 'file_verify_failed', 'files_too_large', 'focus_lost', 'frame_gone', 'frame_timeout', 'frame_uninspectable', 'group_busy', 'group_id_required', 'group_limit', 'group_missing', 'group_missing_or_ambiguous', 'group_unavailable', 'handoff_busy', 'handoff_closed', 'handoff_scope', 'handoff_waiting', 'history_empty', 'http_error', 'human_check', 'instagram_navigation_unconfirmed', 'invalid_claim', 'invalid_element', 'invalid_fields', 'invalid_file_path', 'invalid_file_paths', 'invalid_file_size', 'invalid_format', 'invalid_https_url', 'invalid_input', 'invalid_job', 'invalid_key', 'invalid_offset', 'invalid_or_duplicate_label', 'invalid_parameters', 'invalid_pdf', 'invalid_query', 'invalid_seconds', 'job_missing', 'lease_expired', 'lease_required', 'list_media_first', 'live_tab_required', 'login_required', 'managed_tab_missing', 'manual_access_denied', 'manual_access_revoked', 'max_pdf_interrupted', 'max_pdf_native_failed', 'max_pdf_navigation_denied', 'max_pdf_response_unverified', 'max_pdf_timeout', 'max_pdf_type', 'max_pdf_type_or_size', 'max_pdf_unverified', 'media_changed', 'media_transfer_failed', 'menu_not_unique', 'menu_script_unavailable', 'message_not_in_view', 'mira_dom_failed', 'mira_draft_busy_or_stale', 'mira_login_required', 'mira_stale_or_busy', 'mira_unknown_editor', 'mira_unsupported', 'mira_verify_draft', 'mira_wrong_page', 'missing_tab', 'monaco_not_ready', 'move_agent_running', 'move_core_missing', 'move_core_unavailable', 'move_failed', 'move_no_tab', 'move_not_owner_tab', 'move_popup_blank', 'move_popup_pending', 'move_profile_mismatch', 'move_queue_busy', 'move_same_group', 'move_source_busy', 'move_source_closed', 'move_source_group_missing', 'move_stopping', 'move_tab_loading', 'move_tab_missing', 'move_tab_quarantined', 'move_target_busy', 'move_target_closed', 'move_target_key_collision', 'move_target_missing', 'navigation_scheme_denied', 'no_cards', 'no_direct_source', 'no_visible_media', 'no_visible_message_text', 'nonempty_editor', 'nonempty_or_changed_editor', 'not_checkbox', 'not_complete_file', 'not_editable', 'not_found', 'not_image', 'not_link', 'not_owner_tab', 'not_replayable', 'not_rich_editor', 'not_seekable', 'not_select', 'not_verified', 'not_vk_post_search', 'offset_out_of_range', 'only_empty_inactive_agent_groups', 'only_idle_background_agent_tabs', 'open_failed', 'open_groups_first', 'open_managed_first', 'open_slot_required', 'operation_failed', 'option_missing', 'owner_or_unknown_tab', 'owner_paused', 'owner_profile_forbidden', 'owner_read_only', 'owner_selected_tab', 'owner_stopped', 'page_changed', 'page_changed_during_close_check', 'page_changed_during_read', 'page_close_check_unavailable', 'page_read_timeout', 'page_script_failed', 'page_unavailable', 'paragraph_missing', 'password', 'paste_bad_sequence', 'paste_bad_size', 'paste_chromium_insert_failed', 'paste_chunk_missing', 'paste_chunk_too_large', 'paste_editor_prepare_failed', 'paste_fallback_failed', 'paste_integrity_mismatch', 'paste_invalid_metadata', 'paste_missing_bytes', 'paste_profile_mismatch', 'paste_selection_lost', 'paste_sequence_missing', 'paste_size_overrun', 'paste_slot_changed', 'paste_text_mismatch', 'paste_transfer_busy', 'paste_transfer_missing', 'paste_verification_missing', 'paste_verify_failed', 'paste_wrong_sequence', 'pdf_or_link_required', 'pinned_tab', 'popup_not_ready', 'post_changed_refresh_posts', 'post_choice_missing', 'post_not_loaded', 'post_not_visible', 'preserve_existing_draft', 'preview_needed', 'preview_required', 'profile_inspection_failed', 'profile_mismatch', 'profile_or_origin_mismatch', 'protected_capture', 'protected_or_disabled', 'protected_or_missing', 'queue_full', 'read_timeout', 'recheck_required', 'refresh_viewport', 'resource_type_mismatch', 'resource_unavailable', 'same_origin_only', 'save_failed', 'schedule_dialog_missing', 'schedule_unconfirmed_check_queue', 'scheduled_time_not_explicit', 'scheduled_view_required', 'scoped_media_unverified', 'scroll_failed', 'search_field_missing', 'search_focus_failed', 'seek_timeout', 'select_managed_first', 'selection_changed', 'send_unconfirmed_check_history', 'sensitive_page', 'size_mismatch', 'slot_changed', 'slot_changed_before_upload', 'slot_changed_during_capture', 'slot_changed_during_find', 'slot_changed_during_read', 'slot_changed_during_type', 'slot_click_timeout', 'slot_find_timeout', 'slot_missing', 'slot_not_open', 'slot_read_timeout', 'slot_script_failed', 'slot_type_timeout', 'stale_element', 'stream_or_access_restricted', 'surrounding_text_changed', 'switch_unknown', 'tab_busy', 'tab_changed', 'tab_changed_during_capture', 'tab_close_blocked', 'tab_closed', 'tab_limit_32', 'tab_load_failed', 'tab_loading', 'tab_missing', 'tab_not_initialized', 'tab_not_loaded', 'tab_not_ready', 'tab_quarantined', 'tab_unavailable', 'target_missing', 'target_not_visible', 'target_obstructed', 'telegram_image_required', 'text_not_applied', 'timeout', 'transfer_error', 'unavailable', 'unexpected_calendar_action', 'unexpected_group', 'unexpected_submit', 'ungrouped_open_denied', 'unknown_article_action', 'unknown_command', 'unknown_tab', 'unknown_ticket', 'unsafe_folder', 'unsupported_audio_source', 'unsupported_media_type', 'unsupported_operation', 'unsupported_or_large_document', 'unsupported_site', 'upload_input_selection_failed', 'upload_inspection_failed', 'upload_preview_inspection_failed', 'upload_preview_unavailable', 'upload_settling_wait', 'upload_still_running', 'upload_unconfirmed', 'use_browser_tab_find_monaco_then_tab_paste_text', 'use_file_upload', 'use_viewport', 'verification_required', 'verify_effect', 'verify_menu_target', 'vk_busy', 'vk_clip_draft_present', 'vk_dialog_or_draft_present', 'vk_dm_changed_check_history_no_retry', 'vk_dm_failed_check_history_no_retry', 'vk_dm_invalid_command', 'vk_dm_timeout_check_dialog_no_retry', 'vk_dm_unverified', 'vk_existing_attachments_check_before_retry', 'vk_navigation_denied', 'vk_navigation_verify', 'vk_no_result', 'vk_page_required', 'vk_profile_mismatch', 'vk_required', 'vk_wall_delete_changed_check_wall_no_retry', 'vk_wall_delete_failed_check_wall_no_retry', 'vk_wall_delete_invalid_command', 'vk_wall_delete_timeout_check_wall_no_retry', 'vk_wall_delete_unverified', 'vk_wrong_group', 'vk_wrong_slot_profile', 'wait_timeout', 'window_focus_required', 'workspace_busy', 'workspace_denied', 'workspace_operation_failed', 'wrong_group', 'zoom_percent_expected_50_to_200', 'zoom_unavailable'])
+VERIFY_ERRORS=frozenset(['already_submitted_check_queue', 'attachment_unconfirmed_check_preview', 'dispatch_not_confirmed', 'dispatch_unconfirmed', 'effect_unconfirmed', 'effect_unknown', 'instagram_navigation_unconfirmed', 'schedule_unconfirmed_check_queue', 'send_unconfirmed_check_history', 'slot_click_timeout', 'slot_type_timeout', 'upload_unconfirmed', 'verify_effect', 'vk_dm_changed_check_history_no_retry', 'vk_dm_failed_check_history_no_retry', 'vk_dm_timeout_check_dialog_no_retry', 'vk_wall_delete_changed_check_wall_no_retry', 'vk_wall_delete_failed_check_wall_no_retry', 'vk_wall_delete_timeout_check_wall_no_retry'])
+journal_keys='id tool action tab_id group_id service profile status started_utc finished_utc duration_ms error recovered_utc'.split()
+def journal_check(x):
+    if type(x)!=dict or set(x)!=set(journal_keys):raise ValueError()
+    for k in journal_keys:
+        if k not in ('finished_utc','duration_ms','recovered_utc') and type(x[k])!=str:raise ValueError()
+    if x['tool'] not in TOOLS or x['action'] not in MCP_MONITOR_ACTIONS|{''}:raise ValueError()
+    if not re.fullmatch(ID693,x['id']) or not re.fullmatch(ID693+'|owner|',x['group_id']):raise ValueError()
+    t=x['tab_id']
+    if t not in ('','mira:dot') and (not re.fullmatch(TAB693,t) or t.split(':')[1]!=x['group_id']):raise ValueError()
+    if x['service'] not in MCP_MONITOR_SERVICES|{''} or x['profile'] not in ('','work','personal'):raise ValueError()
+    if x['error'] and x['error'] not in SAFE_ERRORS:raise ValueError()
+    if x['status'] not in ('running','ok','error','invalid','interrupted'):raise ValueError()
+    for k in ('started_utc','finished_utc','recovered_utc'):
+        v=x[k]
+        if v is None and k!='started_utc':continue
+        if not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\+00:00',v):raise ValueError()
+        datetime.fromisoformat(v)
+    ms=x['duration_ms']
+    if x['finished_utc'] is None:
+        if ms is not None or (x['status'],bool(x['recovered_utc'])) not in [('running',False),('interrupted',True)]:raise ValueError()
+    elif type(ms)!=int or not 0<=ms<10**12 or x['recovered_utc'] or x['status']=='running':raise ValueError()
+    return x
+def journal_safe():
+    for p in (ROOT4,JDIR,JFILE):
+        if p.is_symlink() or p.exists() and p.stat().st_file_attributes&1024:raise ValueError()
+    if JFILE.exists() and (not JFILE.is_file() or JFILE.stat().st_nlink!=1):raise ValueError()
+def journal_save():
+    global journal_state
+    if journal_state=='disabled':return
+    tmp=JDIR/(uuid.uuid4().hex+'.tmp')
+    try:
+        journal_safe()
+        rows=[{k:MCP_MONITOR_RUNS[i].get(k,'' if k=='error' else None) for k in journal_keys} for i in MCP_MONITOR_ORDER]
+        if rows:journal_check(rows[-1])
+        raw=json.dumps(rows,separators=(',',':'),allow_nan=False).encode()
+        if len(raw)>262144 or len(rows)>300:raise ValueError()
+        with tmp.open('xb') as f:
+            f.write(raw);f.flush();os.fsync(f.fileno())
+        os.replace(tmp,JFILE);journal_state='ok'
+    except Exception:journal_state='write_error'
+    finally:
+        try:tmp.unlink(missing_ok=True)
+        except OSError:pass
+def journal_load():
+    global journal_state
+    try:
+        journal_safe()
+        ROOT4.mkdir(exist_ok=True)
+        acl=r"""
+$ErrorActionPreference='Stop'
+$p=$env:NEONA_JOURNAL_DIR
+$s=[Security.Principal.WindowsIdentity]::GetCurrent().User
+if(!(Test-Path -LiteralPath $p)){
+ $a=New-Object Security.AccessControl.DirectorySecurity
+ $a.SetAccessRuleProtection($true,$false)
+ $a.SetOwner($s)
+ $a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($s,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+ [void][IO.Directory]::CreateDirectory($p,$a)
+}
+foreach($f in @($p,(Join-Path $p 'events.json'))){
+ if(Test-Path -LiteralPath $f){
+ $a=Get-Acl -LiteralPath $f
+ if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $s.Value){exit 4}
+ if($f -eq $p -and !$a.AreAccessRulesProtected){exit 5}
+ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+ if($r.IdentityReference.Value -ne $s.Value){exit 6}
+ }
+ }
+}
+"""
+        ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+        _sp.run([str(ps),'-NoProfile','-NonInteractive','-Command',acl],env=dict(os.environ,NEONA_JOURNAL_DIR=str(JDIR)),creationflags=_sp.CREATE_NO_WINDOW,timeout=8,check=True,stdout=_sp.DEVNULL,stderr=_sp.DEVNULL)
+        journal_safe()
+    except Exception:return
+    journal_state='ok'
+    if not JFILE.exists():return
+    try:
+        if JFILE.stat().st_size>262144:raise ValueError()
+        with JFILE.open('rb') as f:raw=f.read(262145)
+        if len(raw)>262144:raise ValueError()
+        rows=uniq_json(raw.decode('utf-8'))
+        if type(rows)!=list or len(rows)>300:raise ValueError()
+        restored={}
+        for x in rows:
+            journal_check(x)
+            if x['id'] in restored:raise ValueError()
+            if x['status']=='running':x.update(status='interrupted',recovered_utc=mcp_monitor_time())
+            x.update(group=x['group_id'],agent='unknown',session='unknown',host='',slot_id=(x['service']+':'+x['profile']) if x['profile'] else '',local=datetime.fromisoformat(x['started_utc']).astimezone().isoformat(timespec='seconds'))
+            restored[x['id']]=x
+        MCP_MONITOR_RUNS.update(restored);MCP_MONITOR_ORDER.extend(restored)
+        journal_save()
+    except Exception:journal_state='corrupt'
+journal_load()
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version="HTTP/1.1"
@@ -1169,12 +1604,12 @@ class Handler(BaseHTTPRequestHandler):
             trace=mcp_monitor_begin(name,params.get("arguments",{}))
             try:
                 cmd=prepare4(name,params.get("arguments",{}))
-            except OrdinaryUploadSizeError as exc:
+            except (OrdinaryUploadSizeError,SlotUploadSizeError) as exc:
                 return error(-32602,str(exc))
             except (ValueError,TypeError):
                 return error(-32602,"Invalid arguments")
             try:
-                data=dict(TG_HELP) if name=="browser_slot_find" and cmd.get("service")=="telegram" and cmd.get("query")=="@tg:help" else dict(VK_HELP) if name=='browser_slot_find' and cmd.get('service')=='vk' and cmd.get('query') in ('@vk','@vk:help') else vk_groups(cmd) if name=='browser_slot_click' and cmd.get('service')=='vk' and cmd.get('element_id')=='@vk:sync' else vk_send(cmd) if name=="browser_slot_paste_text" and cmd.get("element_id","").startswith("@vk:send:") else run628(name,cmd)
+                data=fail4('handoff_waiting') if blocked693(cmd) else dict(TG_HELP) if name=="browser_slot_find" and cmd.get("service")=="telegram" and cmd.get("query")=="@tg:help" else dict(VK_HELP) if name=='browser_slot_find' and cmd.get('service')=='vk' and cmd.get('query') in ('@vk','@vk:help') else vk_groups(cmd) if name=='browser_slot_click' and cmd.get('element_id')=='@vk:sync' else vk_send(cmd) if name=="browser_slot_paste_text" and cmd.get("element_id","").startswith("@vk:send:") else run628(name,cmd)
                 try:discover46(name,cmd,data)
                 except Exception as exc:data["article_probe_error"]=type(exc).__name__
                 if data.get("ok") and cmd.get("service")=="vk" and name in ("browser_slot_read","browser_slot_find","browser_slot_type","browser_slot_paste_text"):
@@ -1199,12 +1634,21 @@ class Handler(BaseHTTPRequestHandler):
                     for e in data["inspection"].get("inputs",[]):e.pop("outer",None);e.pop("parents",None)
                     for e in data["inspection"].get("controls",[]):e.pop("className",None)
                 if name=="browser_tabs" and data.get("ok") and not any(t.get("tab_id")=="mira:dot" for t in data.get("tabs",[])):
-                    data["hint"]="Для вкладок без группы доступны browser_page, browser_read и browser_tab_find. Для изменений используйте именованную группу." if any(t.get("tab_id","").startswith("ordinary:owner:") for t in data["tabs"]) else "browser_page(action=controls,tab_id,query optional) → browser_action(tab_id,ref,action). Use exact ref, verify effect. For long lists use next as offset."
+                    data["hint"]="Для вкладок без группы доступны browser_page, browser_read и browser_tab_find. Для изменений используйте именованную группу." if any(t.get("tab_id","").startswith("ordinary:owner:") for t in data["tabs"]) else "Use title + tab_id to identify working tabs. A temporary agent tab with close_reason=null has next_tool/next_arguments for exact close; it will still check unsaved input and ongoing work. If close_reason is present, keep the tab. Use browser_page→browser_action for site controls."
                 if name=="browser_page" and cmd.get("tab_id","").startswith("ordinary:owner:") and data.get("ok"):
                     data["hint"]="Вкладка без группы. Используйте browser_page и browser_tab_find для чтения. Для действий нужна именованная группа."
-                enrich_vk671(name,cmd,data)
-                enrich_recovery675(name,cmd,data)
-                recent.append(time.strftime("%H:%M:%S")+" "+str(cmd.get("action",name))+" "+("OK" if data.get("ok") else str(data.get("error","failed"))[:60]))
+                if name=='browser_action' and cmd.get('action') in ('click','activate_tab','close_tab'):
+                    if data.get('error')=='activation_required':
+                        data.update(next_tool='browser_action',next_arguments=dict(action='activate_tab',tab_id=cmd['tab_id']),dispatched=False,verified=False)
+                    elif cmd['action']=='close_tab' and data.get('ok'):
+                        data.update(verified=True,next_tool='browser_tabs',next_arguments=dict(group=cmd['tab_id'].split(':')[1]))
+                    elif cmd['action']=='click':
+                        data.update(verified=False,next_tool='browser_page',next_arguments=dict(action='controls',tab_id=cmd['tab_id']))
+                if name!='browser_ops':
+                    enrich_vk671(name,cmd,data)
+                    enrich_recovery675(name,cmd,data)
+                suggestion694(cmd,data)
+                recent.append(time.strftime("%H:%M:%S")+" "+str(cmd.get("action",name))+" "+("OK" if data.get("ok") else "failed"))
                 if name=="browser_groups" and data.get("ok"):data["mcp"]={"version":VERSION,"tools":list(TOOLS),"count":len(TOOLS)}
                 # Preserve the already-connected browser_read tool for ChatGPT.
                 # The dedicated browser_account action may not yet be cached by
@@ -1237,22 +1681,6 @@ class Handler(BaseHTTPRequestHandler):
                 # The underlying OS process info, credentials, and page data
                 # are never included in HTTP errors or stdout.
                 info={"ok":False,"error":"browser_bridge_unavailable"}
-                if data.get("ok") and name in ("browser_slots","browser_groups"):
-                    dot=dict(id="mira",name=data.pop("dot_title","Dot"),tabs=1,tab_id="mira:dot",use="browser_read(tab_id='mira:dot'), browser_tab_find, browser_tab_paste_text then browser_tab_click(send_element_id) only if explicitly asked")
-                    data["dedicated_tab"]=dot
-                    if name=="browser_slots":
-                        data["state_hint"]="not_open = профиль ещё не открыт. Вызови browser_slot_read с service и profile, чтобы открыть его и проверить загрузку. opened не подтверждает авторизацию."
-                    if name=="browser_groups":
-                        data["groups"].append(dot)
-                        data["dom"]="browser_page: controls, links, headings, tables, frames, search; browser_action with refs. Use browser_read for Dot."
-                if name=="browser_slot_read" and data.get("ok"):
-                    data["hint"]="VK: browser_slot_find @posts:text for post menus, @viewport, @zoom:85. Check headers + destination first. Use element_id directly with browser_slot_paste_text / browser_slot_click. More via browser_slot_find. For file_upload inspect_only=true paths=[]."
-                    data["elements"]=[{k:v for k,v in e.items() if v or k=="editable"} for e in data.get("elements",[])]
-                if name=="browser_slot_file_upload" and data.get("inspection"):
-                    for e in data["inspection"].get("inputs",[]):e.pop("outer",None);e.pop("parents",None)
-                    for e in data["inspection"].get("controls",[]):e.pop("className",None)
-                if name=="browser_tabs" and data.get("ok") and not any(t.get("tab_id")=="mira:dot" for t in data.get("tabs",[])):
-                    data["hint"]="Для вкладок без группы доступны browser_page, browser_read и browser_tab_find. Для изменений используйте именованную группу." if any(t.get("tab_id","").startswith("ordinary:owner:") for t in data["tabs"]) else "browser_page(action=controls,tab_id,query optional) → browser_action(tab_id,ref,action). Use exact ref, verify effect. For long lists use next as offset."
                 recent.append(time.strftime("%H:%M:%S")+" "+str(name)+" browser_bridge_unavailable")
                 return result({"content":[{"type":"text","text":json.dumps(info)}],
                                "structuredContent":info,"isError":True})
@@ -1302,6 +1730,7 @@ def main():
     if len(sys.argv)==2 and re.fullmatch('[0-9a-f]{32}',sys.argv[1]):
         (Path(os.environ['LOCALAPPDATA'])/'NeonaBrowserControl'/'OpenAI'/sys.argv[1]).touch()
         threading.Thread(target=lambda:(sys.stdin.buffer.read(),os._exit(0)),daemon=True).start()
+    for fn in (pulse693,scheduler693):threading.Thread(target=fn,daemon=True).start()
     s.serve_forever(poll_interval=0.25)
 
 if __name__=="__main__":

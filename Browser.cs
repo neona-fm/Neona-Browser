@@ -18,6 +18,10 @@ using System.Web.Script.Serialization;
 using Microsoft.Win32;
 using System.Text;
 
+[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.0.0")]
+[assembly: System.Reflection.AssemblyProduct("Neona Browser")]
 public sealed partial class NeonaCommunicationHost
 {
     // Оформление кнопок оболочки. Веб-страницы используют собственные стили.
@@ -82,6 +86,7 @@ public sealed partial class NeonaCommunicationHost
         public Task Initialization;
         public int Navigations;
         public bool Manual,LinkChild,OwnerPersistent,PopupPending,PopupBlankAllowed;
+        public bool AgentTemporary692;
         public DateTime PopupDeadline;
         public ulong NavigationId;
         public string Nav619="none", Error619, LastError619, Evidence619;
@@ -579,7 +584,7 @@ public sealed partial class NeonaCommunicationHost
                 TextBlock indicator=Text(working?"Не открыт":"Не проверен",10,Muted);
                 indicator.Margin=new Thickness(1,4,0,0);
                 line.Children.Add(indicator);
-                indicators[key]=indicator;
+                indicators[key]=indicator;if(working&&!readonlyConnector)line.Children.Add(Badge694(key));
                 inner.Children.Add(line);
             }
             group.Child=inner;items.Children.Add(group);
@@ -855,6 +860,7 @@ public sealed partial class NeonaCommunicationHost
             return;
         }
         if(shutdownDisposalStarted)return;
+        if(workspaceTabsReady&&!agentParallelTest&&publicAgentTabs.Values.Any(t=>t.OwnerPersistent&&!t.PopupPending&&Stored694(t).StartsWith("https://chatgpt.com/c/",StringComparison.Ordinal)))try{SaveWorkspaceTabs();}catch{OwnerDiagnostic("chat_shutdown_save_failed");}
         shutdownDisposalStarted=true;if(timer64!=null)timer64.Stop();Stop64();if(mira64!=null)mira64.Dispose();
         TracePhase("dispose_begin");
         var controls=new List<KeyValuePair<string,WebView2>>(views);
@@ -951,7 +957,7 @@ public sealed partial class NeonaCommunicationHost
         var monitor685=new NeonaButton617{Content="◉ MCP · Активность",Padding=new Thickness(7,3,7,3),ToolTip="Реальные вызовы MCP в реальном времени",Background=new SolidColorBrush(Color.FromRgb(32,98,118)),Foreground=White};
         System.Windows.Automation.AutomationProperties.SetAutomationId(monitor685,"NeonaMcpMonitor685");
         monitor685.Click+=async(o,e)=>{if(OwnerUiAllowed())await RunUiWork(ShowMonitor685);};
-        bar.Children.Add(open);bar.Children.Add(monitor685);bar.Children.Add(miraSwitch64);bar.Children.Add(opt);heading.Children.Insert(1,bar);heading.Children.Insert(2,miraLabel64);
+        bar.Children.Add(open);bar.Children.Add(monitor685);bar.Children.Add(miraSwitch64);bar.Children.Add(opt);heading.Children.Insert(1,bar);heading.Children.Insert(2,miraLabel64);Attach694(heading,monitor685);
         try{var cfg=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Config64()));var p=AgentString(cfg,"phrase");if(Valid64(p)){phrase64=p;var f=AgentString(cfg,"finish");if(Valid64(f)&&f!=p)finish67=f;enabled64=Convert.ToBoolean(cfg["enabled"]);}}catch{}
         Switch64();
         open.Click+=async(o,e)=>{await Init64(true);};
@@ -982,11 +988,34 @@ public sealed partial class NeonaCommunicationHost
     async Task ShowMonitor685(){
         if(stopping||sharedEnvironment==null||!OwnerUiAllowed())return;
         if(monitorWindow685!=null){if(monitorWindow685.WindowState==WindowState.Minimized)monitorWindow685.WindowState=WindowState.Normal;monitorWindow685.Activate();return;}
+        if(!TunnelPanel.Local(18788)){MessageBox.Show(window,"Локальная панель не запущена. Проверьте подключение и доступность порта 18788.");return;}
         var web=new WebView2();
-        var box=new Window{Owner=window,Title="Neona · Активность MCP",Width=1080,Height=690,MinWidth=650,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Content=web};
-        monitorWindow685=box;
+        var box=new Window{Owner=window,Title="Neona · Активность MCP",Width=1080,Height=690,MinWidth=650,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
+        var layout693=new System.Windows.Controls.DockPanel();
+        var actions693=new System.Windows.Controls.WrapPanel();
+        System.Windows.Controls.DockPanel.SetDock(actions693,System.Windows.Controls.Dock.Top);
+        layout693.Children.Add(actions693);layout693.Children.Add(web);box.Content=layout693;
+        foreach(string mode693 in new[]{"help","export","connect","jobs"}){
+            var button693=new NeonaButton617{Content=mode693=="help"?"Помощь":mode693=="export"?"Скачать технический журнал · все до 300":mode693=="connect"?"MCP-подключение":"Сценарии",Margin=new Thickness(4),Padding=new Thickness(8,5,8,5)};
+            button693.Click+=(s693,e693)=>{
+                if(!box.IsActive||!OwnerUiAllowed()||stopping)return;
+                if(mode693=="help"){Help694();return;}
+                if(mode693=="export"){RunOwner694("export","");return;}
+                try{
+                    string dir693=AppDomain.CurrentDomain.BaseDirectory;
+                    string owner693=Path.Combine(dir693,"LocalTools.py");
+                    using(var locked693=File.Open(owner693,FileMode.Open,FileAccess.Read,FileShare.Read))
+                    using(var hash693=System.Security.Cryptography.SHA256.Create()){
+                        if(BitConverter.ToString(hash693.ComputeHash(locked693)).Replace("-","").ToLowerInvariant()!="b8f2b4b3419a01e7ff30559aadf4fd18ce77c7f651d8956c28b83c6eb95f5f1d")throw new IOException();
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Bundle(@"runtime\python.exe"),"-I \""+owner693+"\" "+mode693){WorkingDirectory=dir693,UseShellExecute=true});
+                    }
+                }catch{System.Windows.MessageBox.Show(box,"Проверьте LocalTools.py и комплектный runtime.","Neona");}
+            };
+            actions693.Children.Add(button693);
+        }
+        monitorWindow685=box;monitor694=web;lastRoutes694="";
         bool closed=false;
-        box.Closed+=(o,e)=>{closed=true;if(ReferenceEquals(monitorWindow685,box))monitorWindow685=null;try{web.Dispose();}catch{}};
+        box.Closed+=(o,e)=>{closed=true;monitor694=null;if(ReferenceEquals(monitorWindow685,box))monitorWindow685=null;try{web.Dispose();}catch{}};
         try{
             box.Show();
             var options=sharedEnvironment.CreateCoreWebView2ControllerOptions();options.ProfileName="neona-public-monitor";options.IsInPrivateModeEnabled=true;
@@ -998,7 +1027,7 @@ public sealed partial class NeonaCommunicationHost
             c.PermissionRequested+=(o,e)=>{e.State=CoreWebView2PermissionState.Deny;};
             c.NewWindowRequested+=(o,e)=>{e.Handled=true;};
             c.NavigationStarting+=(o,e)=>{if(!MonitorUrl685Allowed(e.Uri))e.Cancel=true;};
-            c.NavigationCompleted+=(o,e)=>{if(!closed&&!e.IsSuccess)box.Title="Neona · MCP — сервер недоступен";};
+            c.NavigationCompleted+=(o,e)=>{lastRoutes694="";if(!closed&&!e.IsSuccess)box.Title="Neona · MCP — сервер недоступен";};
             c.Navigate(MonitorUrl685);
         }catch{if(!closed){box.Content=new TextBlock{Text="Не удалось открыть локальный монитор. Проверьте запуск MCP-сервера и откройте снова.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(20)};}}
     }
@@ -2901,9 +2930,107 @@ return 'idle'
     }
 
     private readonly Dictionary<string,Task<string>> mediaScripts61=new Dictionary<string,Task<string>>();
+    // MAX opens document downloads through a new window on its dedicated file host.
+    // Keep popups blocked; handle only the explicit, scoped PDF download, with no browser session secrets.
+    private static bool MaxPdfAllowed689(string key,string origin,string target,bool authorized){
+        Uri o,u;if(!authorized||(key!="max:work"&&key!="max:personal")||String.IsNullOrEmpty(target)||target.Length>16384||
+           !Uri.TryCreate(origin,UriKind.Absolute,out o)||!Uri.TryCreate(target,UriKind.Absolute,out u))return false;
+        return o.Scheme=="https"&&o.IsDefaultPort&&o.UserInfo.Length==0&&o.IdnHost=="web.max.ru"&&
+            u.Scheme=="https"&&u.IsDefaultPort&&u.UserInfo.Length==0&&u.IdnHost=="fd.oneme.ru"&&u.Fragment.Length==0&&u.AbsolutePath!="/";
+    }
+    private static bool MaxPdfPayload689(byte[] b,string mime,long expected){
+        string m=(mime??"").Split(';')[0].Trim().ToLowerInvariant();
+        return b!=null&&b.Length>=100&&b.Length<=33554432&&(expected<0||b.LongLength==expected)&&
+          (m=="application/pdf"||m=="application/octet-stream")&&Encoding.ASCII.GetString(b,0,5)=="%PDF-";
+    }
+    private readonly HashSet<string> maxPdfBusy690=new HashSet<string>();
+    private async void MaxPdfNative690(CoreWebView2 opener,string key,string address,bool gesture){
+        if(!working||readonlyConnector||paused57||(key!="max:work"&&key!="max:personal"))return;
+        string tid="slot:"+key,source=opener.Source;
+        var job=jobs5.FirstOrDefault(x=>x.tab==tid&&x.state=="waiting"&&x.until>DateTime.UtcNow);
+        bool manual=gesture&&selected==key&&OwnerForeground();
+        if(!MaxPdfAllowed689(key,source,address,job!=null||manual)||!maxPdfBusy690.Add(key))return;
+        if(job==null){job=new Job5{id=Guid.NewGuid().ToString("N"),tab=tid,group=tid};jobs5.Add(job);}
+        job.until=DateTime.UtcNow.AddSeconds(45);job.name="document.pdf";
+        WebView2 view=null;string partial=null;bool claimed=false;
+        var done=new TaskCompletionSource<bool>();const long cap=33554432L;
+        Func<string,bool> same=u=>{Uri a,b;return Uri.TryCreate(address,UriKind.Absolute,out a)&&Uri.TryCreate(u,UriKind.Absolute,out b)&&a.AbsoluteUri==b.AbsoluteUri;};
+        Func<bool> current=()=>!stopping&&!paused57&&opener.Source==source;
+        Action<string> fail=reason=>{if(job.state!="completed"){job.state="failed";job.error=reason;done.TrySetResult(false);}};
+        try{
+            view=new WebView2{Width=1,Height=1,IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};
+            display.Children.Add(view);
+            var opts=sharedEnvironment.CreateCoreWebView2ControllerOptions();
+            opts.ProfileName=key.Replace(':','-');opts.IsInPrivateModeEnabled=false;
+            await view.EnsureCoreWebView2Async(sharedEnvironment,opts);
+            var c=view.CoreWebView2;
+            if(!current()||c.Profile.ProfileName!=opener.Profile.ProfileName||c.Profile.ProfileName!=opts.ProfileName)throw new IOException();
+            c.Settings.AreHostObjectsAllowed=false;c.Settings.IsWebMessageEnabled=false;c.Settings.AreDevToolsEnabled=false;
+            c.Settings.IsPasswordAutosaveEnabled=false;c.Settings.IsGeneralAutofillEnabled=false;c.Settings.IsScriptEnabled=false;
+            c.NewWindowRequested+=(s,e)=>e.Handled=true;
+            c.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
+            c.FrameNavigationStarting+=(s,e)=>e.Cancel=true;
+            c.NavigationStarting+=(s,e)=>{if(!same(e.Uri)||!current()){e.Cancel=true;fail("max_pdf_navigation_denied");}};
+            c.DownloadStarting+=(s,e)=>{
+                if(claimed||!current()||!same(e.DownloadOperation.Uri)){e.Cancel=true;return;}
+                claimed=true;
+                var total=e.DownloadOperation.TotalBytesToReceive;
+                if(total>cap||!Path.GetExtension(e.ResultFilePath).Equals(".pdf",StringComparison.OrdinalIgnoreCase)){
+                    e.Cancel=true;fail("max_pdf_type_or_size");return;
+                }
+                var op=e.DownloadOperation;
+                if(!Transfer52(tid,e)||job.state!="running"){e.Cancel=true;fail("max_pdf_download_start");return;}
+                op.BytesReceivedChanged+=(x,y)=>{if(op.BytesReceived>cap||!current()){try{op.Cancel();}catch{} }};
+                op.StateChanged+=(x,y)=>{
+                    if(op.State==CoreWebView2DownloadState.Completed){
+                        if(job.state=="completed"&&job.bytes<=cap&&current())done.TrySetResult(true);
+                        else {job.state="failed";job.error="max_pdf_unverified";done.TrySetResult(false);}
+                    }else if(op.State==CoreWebView2DownloadState.Interrupted){fail("max_pdf_interrupted");}
+                };
+            };
+            c.WebResourceResponseReceived+=async(s,e)=>{
+                try{
+                    if(claimed||!current()||!same(e.Request.Uri)||e.Request.Method!="GET")return;
+                    var response=e.Response;
+                    if(response.StatusCode!=200){claimed=true;fail("max_pdf_http_"+response.StatusCode);return;}
+                    string type=response.Headers.Contains("Content-Type")?response.Headers.GetHeader("Content-Type"):"";
+                    string mime=type.Split(';')[0].Trim().ToLowerInvariant();
+                    if(mime!="application/pdf"&&mime!="application/octet-stream"){claimed=true;fail("max_pdf_type");return;}
+                    if(response.Headers.Contains("Content-Disposition")&&response.Headers.GetHeader("Content-Disposition").TrimStart().StartsWith("attachment",StringComparison.OrdinalIgnoreCase))return;
+                    claimed=true;job.state="running";
+                    long expected=-1;if(response.Headers.Contains("Content-Length"))long.TryParse(response.Headers.GetHeader("Content-Length"),out expected);
+                    if(expected>cap)throw new IOException();
+                    using(var stream=await response.GetContentAsync())using(var ms=new MemoryStream()){
+                        if(stream==null)throw new IOException();
+                        byte[] buffer=new byte[65536];int n;
+                        while((n=await stream.ReadAsync(buffer,0,buffer.Length))>0){if(!current()||ms.Length+n>cap||done.Task.IsCompleted)throw new IOException();ms.Write(buffer,0,n);}
+                        byte[] bytes=ms.ToArray();
+                        if(!current()||done.Task.IsCompleted||!MaxPdfPayload689(bytes,type,expected))throw new IOException();
+                        var dir=Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads","Neona",key.Replace(":","-")));
+                        for(var p=dir;p!=null;p=p.Parent)if((p.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException();
+                        var path=Path.Combine(dir.FullName,"download-"+job.id+".pdf");
+                        partial=path+".part";
+                        using(var f=new FileStream(partial,FileMode.CreateNew,FileAccess.Write)){f.Write(bytes,0,bytes.Length);}
+                        if(new FileInfo(partial).Length!=bytes.Length)throw new IOException();
+                        File.Move(partial,path);partial=null;
+                        job.path=path;job.bytes=bytes.Length;job.total=job.bytes;job.state="completed";job.error=null;done.TrySetResult(true);
+                    }
+                }catch{fail("max_pdf_response_unverified");}
+            };
+            c.Navigate(address);
+            if(await Task.WhenAny(done.Task,Task.Delay(40000))!=done.Task){fail("max_pdf_timeout");try{if(job.transfer!=null)job.transfer.Cancel();}catch{}}
+        }catch{fail("max_pdf_native_failed");}
+        finally{
+            maxPdfBusy690.Remove(key);
+            if(view!=null){try{display.Children.Remove(view);view.Dispose();}catch{}}
+            if(partial!=null)try{File.Delete(partial);}catch{}
+        }
+    }
     private void ConfigureWorkingView(WebView2 view,string key)
     {
         var core=view.CoreWebView2;
+        core.DOMContentLoaded+=(o,e)=>{var picker686=InstallEmojiPicker20261223(core);};
+        core.NavigationCompleted+=(o,e)=>{if(e.IsSuccess){var picker686=InstallEmojiPicker20261223(core);}};
         ApplyNativePasswords677(core,IsCredentialSlot677(key,core));
         core.Settings.IsWebMessageEnabled=false;
         core.Settings.AreHostObjectsAllowed=false;
@@ -2932,6 +3059,7 @@ return 'idle'
                 workingPopupHost[key]=popup.IdnHost.ToLowerInvariant();
             // Do not open a different profile or external browser implicitly.
             args.Handled=true;
+            MaxPdfNative690(core,key,args.Uri,args.IsUserInitiated);
         };
         core.NavigationCompleted+=(sender,args)=>{
             workingNavStatus[key]=args.IsSuccess?"loaded":("web_error_"+args.WebErrorStatus);
@@ -3218,6 +3346,7 @@ return 'idle'
             }else{
                 var caption=id==OwnerWorkspace?"\u0411\u0440\u0430\u0443\u0437\u0435\u0440 \u00b7 \u0431\u0435\u0437 \u0433\u0440\u0443\u043f\u043f\u044b":w.Label;
                 var select=GroupButton((activeWorkspace==id?"\u25cf  ":"")+caption+" ("+tabs.Length+")","NeonaGroup-"+id);
+                var group694=new StackPanel();group694.Children.Add(Badge694(id,true));group694.Children.Add(new TextBlock{Text=select.Content.ToString(),TextTrimming=TextTrimming.CharacterEllipsis});select.Content=group694;
                 select.Foreground=White;select.BorderBrush=activeWorkspace==id?Brushes.White:Brushes.Transparent;select.Background=activeWorkspace==id?new SolidColorBrush(Color.FromRgb(45,99,150)):Surface;
                 select.Click+=(o,e)=>{if(!OwnerUiAllowed())return;groupExpansion[id]=true;HideMoveTargets();FocusWorkspace(w);};
                 row.Children.Add(select);
@@ -3444,8 +3573,28 @@ return 'idle'
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
 
-    // Persist only the site origin, group membership and tab IDs. No URL
-    // path/query/fragment, form values, browser storage or agent grants.
+    static string Chat694(string stored,string current){
+        Uri prior,u;Guid chat;
+        if(!Uri.TryCreate(stored,UriKind.Absolute,out prior)||prior.GetLeftPart(UriPartial.Authority)!="https://chatgpt.com"||
+           !Uri.TryCreate(current,UriKind.Absolute,out u)||u.GetLeftPart(UriPartial.Authority)!="https://chatgpt.com"||
+           u.UserInfo!=""||!u.AbsolutePath.StartsWith("/c/",StringComparison.Ordinal)||u.AbsolutePath.Length!=39||
+           !Guid.TryParseExact(u.AbsolutePath.Substring(3),"D",out chat))return stored;
+        return u.GetLeftPart(UriPartial.Path);
+    }
+    string Stored694(PublicAgentTab t){
+        try{if(t.State=="loaded"&&!t.ErrorPage619&&t.View!=null&&t.View.CoreWebView2!=null)
+            return Chat694(t.Url,t.View.CoreWebView2.Source);}catch{}
+        return t.Url;
+    }
+    void SaveChat694(PublicAgentTab t,CoreWebView2 core){
+        try{
+            if(stopping||!workspaceTabsReady||agentParallelTest||!t.OwnerPersistent||t.PopupPending||
+               !OwnerTabStillPresent(t)||t.View==null||t.View.CoreWebView2!=core||t.State!="loaded"||t.ErrorPage619)return;
+            var url=Chat694(t.Url,core.Source);
+            if(url!=t.Url||url.StartsWith("https://chatgpt.com/c/",StringComparison.Ordinal))SaveWorkspaceTabs();
+        }catch{OwnerDiagnostic("chat_save_failed");}
+    }
+    // Origin is public in the owner manifest. Path is protected per tab by DPAPI.
     private void SaveOwnerTabs()
     {
         if(!workspaceTabsReady||String.IsNullOrEmpty(ownerManifestPath))throw new InvalidOperationException();
@@ -3455,7 +3604,7 @@ return 'idle'
             throw new InvalidOperationException();
         var rows=agentWorkspaces.Values.Select(w=>{
             var tabs=publicAgentTabs.Values.Where(t=>t.Workspace==w.Id&&t.OwnerPersistent&&!t.PopupPending)
-                .Select(t=>{Uri uri;return OwnerUrl(t.Url,out uri)?new Dictionary<string,object>{{"id",t.Id},{"origin",uri.GetLeftPart(UriPartial.Authority)+"/"},{"protected_address",Protect41(uri,t.Id)}}:null;})
+                .Select(t=>{Uri uri;return OwnerUrl(Stored694(t),out uri)?new Dictionary<string,object>{{"id",t.Id},{"origin",uri.GetLeftPart(UriPartial.Authority)+"/"},{"protected_address",Protect41(uri,t.Id)},{"agent_temporary",t.AgentTemporary692}}:null;})
                 .Where(x=>x!=null).ToArray();
             return new Dictionary<string,object>{{"workspace",w.Id},{"selected",tabs.Any(t=>(string)t["id"]==w.SelectedId)?w.SelectedId:null},{"tabs",tabs}};
         }).ToArray();
@@ -3495,7 +3644,8 @@ return 'idle'
                 string id=AgentString(r,"id");var bits=id==null?new string[0]:id.Split(':');
                 if(bits.Length!=3||bits[0]!="ordinary"||(bits[1]!=OwnerWorkspace&&!ValidAgentId(bits[1]))||!ValidAgentId(bits[2])||!seen.Add(id))throw new InvalidOperationException();
                 u=Restore41(u,id,AgentString(r,"protected_address"));
-                var t=new PublicAgentTab{Id=id,Key=w.Id+"|manual|"+bits[2],Workspace=w.Id,Url=u.AbsoluteUri,State="restored",Manual=true,OwnerPersistent=true,ManualProfile=OwnerGroupProfile(w.Id)};
+                object provenance692;
+                var t=new PublicAgentTab{Id=id,Key=w.Id+"|manual|"+bits[2],Workspace=w.Id,Url=u.AbsoluteUri,State="restored",Manual=true,OwnerPersistent=true,ManualProfile=OwnerGroupProfile(w.Id),AgentTemporary692=(!w.Id.Equals(OwnerWorkspace)&&bits[1]==w.Id&&r.TryGetValue("agent_temporary",out provenance692)&&provenance692 is bool&&(bool)provenance692)};
                 staged.Add(t);
                 if(AgentString(row,"selected")==id)selections[w.Id]=id;
             }
@@ -3623,11 +3773,163 @@ return 'idle'
     {
         bool selectedTab=activeWorkspace==tab.Workspace&&agentWorkspaces[tab.Workspace].SelectedId==tab.Id;
         string title=TabCaption(tab);
-        button.Content=new TextBlock{Text=(selectedTab?"●  ":"")+title,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=side?170:240};
+        var card694=new StackPanel();card694.Children.Add(Badge694(tab.Id));card694.Children.Add(new TextBlock{Text=(selectedTab?"●  ":"")+title,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=side?170:240});button.Content=card694;
         button.ToolTip=title;
         button.BorderBrush=selectedTab?Brushes.White:Brushes.Transparent;button.Background=selectedTab?new SolidColorBrush(Color.FromRgb(45,99,150)):Surface;
         button.FontWeight=selectedTab?FontWeights.SemiBold:FontWeights.Normal;
         System.Windows.Automation.AutomationProperties.SetName(button,(selectedTab?"Активная вкладка · ":"Вкладка · ")+title);
+    }
+    // Локальная индикация. Нет чтения DOM или смены вкладки по таймеру.
+    sealed class Signal694 {
+        public string route{get;set;} public string kind{get;set;} public string stamp{get;set;}
+        public string ticket{get;set;} public string reason{get;set;} public string state{get;set;} public int ttl{get;set;}
+    }
+    sealed class Feed694 {public string at{get;set;} public Signal694[] rows{get;set;}}
+    readonly DispatcherTimer pulse693=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+    Signal694[] signals694=new Signal694[0];
+    HashSet<string> notified694=new HashSet<string>();
+    System.Windows.Forms.NotifyIcon tray694;
+    WebView2 monitor694;
+    bool sending694;
+    string lastRoutes694="";
+    string Site694(PublicAgentTab t){
+        Uri u;return Uri.TryCreate(t.Url,UriKind.Absolute,out u)?u.IdnHost:"Вкладка";
+    }
+    static double Age694(string stamp){
+        DateTimeOffset d;
+        return DateTimeOffset.TryParse(stamp,out d)?(DateTimeOffset.UtcNow-d).TotalSeconds:Double.MaxValue;
+    }
+    static bool Fresh694(Signal694 x,double age){
+        if(x==null||String.IsNullOrEmpty(x.route)||age<0||age>=12)return false;
+        if(x.kind=="reserved"||x.kind=="waiting")return age<x.ttl;
+        var delta=Age694(x.stamp);
+        return x.kind=="running"||delta>=0&&delta<((x.kind=="recent"||x.kind=="verify")?45:x.kind=="error"?30:0);
+    }
+    async void Poll694(Button monitor,Button banner){
+        signals694=new Signal694[0];
+        if(stopping)return;
+        try{
+            var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NeonaBrowserControl","journal693","activity694.json");
+            var f=new FileInfo(path);
+            if(f.Exists&&f.Length<300000&&(DateTime.UtcNow-f.LastWriteTimeUtc).TotalSeconds<12&&(f.Attributes&FileAttributes.ReparsePoint)==0){
+                var doc=json.Deserialize<Feed694>(File.ReadAllText(path));
+                double age=Age694(doc.at);
+                signals694=doc.rows.Where(x=>Fresh694(x,age)).ToArray();
+            }
+        }catch{}
+        var tickets=signals694.Where(x=>x.kind=="waiting").ToArray();
+        banner.Visibility=tickets.Length==0?Visibility.Collapsed:Visibility.Visible;
+        banner.Content="  Нужна помощь  ·  "+tickets.Length+"   →   Открыть запросы  ";
+        monitor.Content=tickets.Length==0?"◉ MCP · Активность":"◉ MCP · Активность   🔔 "+tickets.Length;
+        foreach(var x in tickets.Where(x=>x.state=="pending"&&x.ticket!=null&&notified694.Add(x.ticket))){
+            try{
+                if(tray694==null){
+                    tray694=new System.Windows.Forms.NotifyIcon{Icon=System.Drawing.SystemIcons.Information,Text="Neona Browser",Visible=true};
+                    tray694.BalloonTipClicked+=(o,e)=>window.Dispatcher.BeginInvoke(new Action(()=>{
+                        if(stopping)return;
+                        if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;
+                        window.Activate();if(OwnerUiAllowed())Help694();
+                    }));
+                }
+                tray694.ShowBalloonTip(6000,"Neona · Нужна помощь","Помощник ждёт вашей проверки. Открыть запросы.",System.Windows.Forms.ToolTipIcon.Info);
+            }catch{}
+        }
+        if(monitor694==null||sending694)return;
+        try{
+            var core=monitor694.CoreWebView2;
+            if(core==null||!MonitorUrl685Allowed(core.Source)||!TunnelPanel.Local(18788))return;
+            var routes=json.Serialize(new{groups=agentWorkspaces.Values.Where(w=>!w.Closed).ToDictionary(w=>w.Id,w=>w.Label),
+              tabs=publicAgentTabs.Values.Where(t=>t.OwnerPersistent&&!t.PopupPending&&agentWorkspaces.ContainsKey(t.Workspace)&&!agentWorkspaces[t.Workspace].Closed).ToDictionary(t=>t.Id,t=>Site694(t))});
+            if(routes==lastRoutes694)return;
+            sending694=true;
+            if(await core.ExecuteScriptAsync("typeof window.routes694==='function' && (window.routes694("+routes+"),true)")=="true")lastRoutes694=routes;
+        }catch{}finally{sending694=false;}
+    }
+    void Attach694(StackPanel heading,Button monitor){
+        var banner=new Button{Visibility=Visibility.Collapsed,Background=Brushes.Gold,Foreground=Brushes.Black,FontWeight=FontWeights.Bold,Padding=new Thickness(5)};
+        banner.Click+=(o,e)=>{if(OwnerUiAllowed())Help694();};
+        heading.Children.Insert(1,banner);
+        pulse693.Tick+=(o,e)=>Poll694(monitor,banner);pulse693.Start();
+        window.Closed+=(o,e)=>{pulse693.Stop();if(tray694!=null)tray694.Dispose();};
+    }
+    TextBlock Badge694(string route,bool group=false){
+        var tag=new TextBlock{Visibility=Visibility.Collapsed,FontSize=11,FontWeight=FontWeights.Bold,Padding=new Thickness(4,1,4,1),Foreground=Brushes.Black,HorizontalAlignment=HorizontalAlignment.Left};
+        EventHandler tick=(sender,args)=>{
+            var matches=signals694.Where(x=>x.route==route||group&&x.route.StartsWith("ordinary:"+route+":",StringComparison.Ordinal)).OrderBy(x=>x.kind=="waiting"?0:x.kind=="running"?1:(x.kind=="error"||x.kind=="verify")?2:x.kind=="recent"?3:4).ThenBy(x=>Age694(x.stamp)).ToArray();
+            var first=matches.FirstOrDefault();
+            tag.Visibility=first==null?Visibility.Collapsed:Visibility.Visible;
+            if(first==null)return;
+            var k=first.kind;
+            DateTimeOffset date;
+            string at=DateTimeOffset.TryParse(first.stamp,out date)?date.LocalDateTime.ToString("HH:mm:ss"):"";
+            string label=k=="waiting"?"Ждёт помощи":k=="running"?"ИИ работает":k=="reserved"?"Доступ закреплён":k=="verify"?"Проверьте результат":k=="error"?"Ошибка":"Недавно работал";
+            tag.Background=(k=="waiting"||k=="verify")?Brushes.Gold:k=="running"?Brushes.MediumTurquoise:k=="error"?Brushes.LightSalmon:k=="reserved"?Brushes.LightGray:Brushes.LightSkyBlue;
+            var last=matches.Where(x=>x.stamp!=null).OrderBy(x=>Age694(x.stamp)).FirstOrDefault()??first;var tab=group?publicAgentTabs.Values.FirstOrDefault(t=>t.Id==last.route):null;
+            string suffix=tab==null?"":" · "+Site694(tab);
+            tag.Text=(group?matches.Where(x=>x.route!=route||matches.Length==1).Select(x=>x.route).Distinct().Count()+" · ":"")+label+(group?suffix:" "+at);
+            tag.TextTrimming=TextTrimming.CharacterEllipsis;tag.ToolTip=label+" "+at+suffix+(k=="recent"&&matches.Any(x=>x.kind=="reserved")?" · доступ закреплён":"");
+        };
+        tag.Loaded+=(o,e)=>{pulse693.Tick-=tick;pulse693.Tick+=tick;tick(null,null);};
+        tag.Unloaded+=(o,e)=>pulse693.Tick-=tick;
+        return tag;
+    }
+    void RunOwner694(string mode,string input){
+        if(!OwnerUiAllowed())return;
+        try{
+            if(mode=="respond"&&!TunnelPanel.Local(18787))throw new IOException();
+            string dir=AppDomain.CurrentDomain.BaseDirectory,script=Path.Combine(dir,"LocalTools.py");
+            using(var file=File.Open(script,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var hash=System.Security.Cryptography.SHA256.Create()){
+                if(BitConverter.ToString(hash.ComputeHash(file)).Replace("-","").ToLowerInvariant()!="b8f2b4b3419a01e7ff30559aadf4fd18ce77c7f651d8956c28b83c6eb95f5f1d")throw new IOException();
+                var start=new System.Diagnostics.ProcessStartInfo(Bundle(@"runtime\python.exe"),"-I \""+script+"\" "+mode){WorkingDirectory=dir,UseShellExecute=false,RedirectStandardInput=true,CreateNoWindow=true};
+                using(var child=System.Diagnostics.Process.Start(start)){child.StandardInput.WriteLine(input);child.StandardInput.Close();}
+            }
+        }catch{MessageBox.Show(window,"Не удалось открыть локальное окно владельца.");}
+    }
+    bool RouteAllowed694(PublicAgentTab t){
+        try{
+            if(t==null||!agentWorkspaces.ContainsKey(t.Workspace)||t.Workspace==OwnerWorkspace)return false;
+            string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NeonaBrowserControl",t.Workspace+".mode");
+            return !File.Exists(path)||new[]{"0","1","3"}.Contains(File.ReadAllText(path).Trim());
+        }catch{return false;}
+    }
+    void Help694(){
+        if(!OwnerUiAllowed())return;
+        var dlg=new Window{Owner=window,Title="Neona · Помощь",Width=520,Height=420,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var stack=new StackPanel{Margin=new Thickness(18)};
+        dlg.Content=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var why=new Dictionary<string,string>{{"captcha","Пройдите проверку на сайте вручную"},{"login_required","Войдите в профиль вручную"},{"human_check","Проверьте страницу вручную"},{"verify_effect","Проверьте результат последнего действия"},{"agent_review","Нужна проверка другим помощником"}};
+        var labels=new List<Action>();
+        foreach(var x in signals694.Where(y=>y.kind=="waiting")){
+            string reason;if(!why.TryGetValue(x.reason??"",out reason))continue;
+            var t=publicAgentTabs.Values.FirstOrDefault(v=>v.Id==x.route&&v.OwnerPersistent&&!v.PopupPending);
+            bool slot=views.ContainsKey(x.route);
+            if(!slot&&!RouteAllowed694(t))continue;
+            var name=slot?x.route.Split(':')[0].ToUpperInvariant()+(x.route.EndsWith(":work")?" · Рабочий профиль":" · Личный профиль"):agentWorkspaces[t.Workspace].Label+" · "+Site694(t)+" · вкладка "+(1+publicAgentTabs.Values.Where(v=>v.Workspace==t.Workspace).ToList().IndexOf(t));
+            stack.Children.Add(new TextBlock{Text=name+"\n"+reason,TextWrapping=TextWrapping.Wrap,FontSize=16,Margin=new Thickness(0,10,0,4)});
+            var state=new TextBlock{TextWrapping=TextWrapping.Wrap};stack.Children.Add(state);
+            var buttons=new WrapPanel();stack.Children.Add(buttons);
+            var jump=new Button{Content="Показать вкладку",Padding=new Thickness(9,5,9,5)};
+            var accept=new Button{Content="Принять с кодом…",Padding=new Thickness(9,5,9,5)};
+            buttons.Children.Add(jump);buttons.Children.Add(accept);
+            Func<bool> valid=()=>signals694.Any(y=>y.ticket==x.ticket&&y.route==x.route&&y.kind=="waiting")&&
+                (slot?views.ContainsKey(x.route)&&views[x.route]!=null&&views[x.route].CoreWebView2!=null&&WorkingUrlAllowed(x.route,views[x.route].CoreWebView2.Source):
+                OwnerTabStillPresent(t)&&RouteAllowed694(t)&&t.State=="loaded"&&!MessengerTabBlocked672(t)&&!agentWorkspaces[t.Workspace].Closed&&!agentWorkspaces[t.Workspace].Busy);
+            labels.Add(()=>{
+                var current=signals694.FirstOrDefault(y=>y.ticket==x.ticket);
+                jump.IsEnabled=valid();accept.IsEnabled=jump.IsEnabled&&current!=null&&current.state=="pending";
+                state.Text=current==null?"Запрос завершён, истёк или связь потеряна":current.state=="accepted"?"Принято · продолжите в окне получателя":"Ожидает принятия · осталось до "+current.ttl+" с";
+            });
+            jump.Click+=(o,e)=>{
+                if(!dlg.IsActive||!OwnerUiAllowed()||!valid())return;
+                if(slot)Select(x.route);else ShowPublicAgentTab(t,true);
+                dlg.Close();if(monitorWindow685!=null)monitorWindow685.Close();window.Activate();
+            };
+            accept.Click+=(o,e)=>{if(dlg.IsActive&&OwnerUiAllowed()&&valid())RunOwner694("respond",x.ticket+" "+x.route);};
+        }
+        if(labels.Count==0)stack.Children.Add(new TextBlock{Text="Сейчас нет доступных запросов помощи."});
+        EventHandler refresh=(o,e)=>{foreach(var f in labels)f();};
+        pulse693.Tick+=refresh;dlg.Closed+=(o,e)=>pulse693.Tick-=refresh;refresh(null,null);dlg.Show();
     }
     private Button CreateOwnerTabButton(PublicAgentTab tab,bool side)
     {
@@ -3696,13 +3998,16 @@ return 'idle'
         RefreshWorkspacePicker();
     }
 
-    private void ShowPublicAgentTab(PublicAgentTab active)
+    private void ShowPublicAgentTab(PublicAgentTab active,bool remote693=false)
     {
         var w=agentWorkspaces[active.Workspace];
         var previous=w.SelectedId;var priorGroup=activeWorkspace;
+        bool adopted692=!remote693&&active.AgentTemporary692&&OwnerForeground();
+        bool wasTemporary692=temporary4.Contains(active.Id);
+        if(adopted692){active.AgentTemporary692=false;temporary4.Remove(active.Id);}
         w.SelectedId=active.Id;activeWorkspace=w.Id;lastOwnerGroup=w.Id;
-        try{if(workspaceTabsReady&&!active.PopupPending&&(previous!=active.Id||priorGroup!=w.Id))SaveWorkspaceTabs();}
-        catch{w.SelectedId=previous;activeWorkspace=priorGroup;OwnerDiagnostic("selection_save_failed");return;}
+        try{if(workspaceTabsReady&&!active.PopupPending&&(previous!=active.Id||priorGroup!=w.Id||adopted692))SaveWorkspaceTabs();}
+        catch{if(adopted692){active.AgentTemporary692=true;if(wasTemporary692)temporary4.Add(active.Id);}w.SelectedId=previous;activeWorkspace=priorGroup;OwnerDiagnostic("selection_save_failed");return;}
         Hide64();HideMoveTargets();activeWorkspace=w.Id;groupExpansion[w.Id]=true;
         foreach(var pair in frames)pair.Value.Visibility=Visibility.Collapsed;
         bool blocked672=MessengerTabBlocked672(active);
@@ -4242,7 +4547,7 @@ return 'idle'
         // controller in the destination group's independent permanent profile.
         var moved=new PublicAgentTab{Key=newKey,Id=newId,Workspace=target.Id,
             Url=tab.Url,State="restored",Manual=true,OwnerPersistent=true,
-            ManualProfile=OwnerGroupProfile(target.Id),PreviousGroup=source.Id};
+            ManualProfile=OwnerGroupProfile(target.Id),PreviousGroup=source.Id,AgentTemporary692=background&&tab.AgentTemporary692};
         moved.Frame=new Border{Child=Text("Вкладка открывается в новой группе",15,Brushes.Black),Visibility=Visibility.Collapsed};
         display.Children.Add(moved.Frame);
         publicAgentTabs.Remove(oldKey);
@@ -4319,6 +4624,7 @@ return 'idle'
             if(ownerAddressStatus!=null)ownerAddressStatus.Text="\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u0432\u043a\u043b\u0430\u0434\u043a\u0438.";
             return;
         }
+        temporary4.Remove(tab.Id);agentBridgeOpened.Remove(tab.Id);agentBridgeObserved.Remove(tab.Id);
         if(!byAgent)Remember58(tab);
         foreach(var key in crossGrants.Where(p=>p.Value.Tab==tab.Id).Select(p=>p.Key).ToArray())
             crossGrants.Remove(key);
@@ -5153,6 +5459,7 @@ active.Nav619="loading";active.Error619=null;active.Http619=0;active.Evidence619
                     RevokeManual(active);active.NavigationEpoch++;
                     Uri next;if(OwnerUrl(core.Source,out next))active.Url=next.AbsoluteUri;
                 }
+                if(!e.IsNewDocument)SaveChat694(active,core);
             };
             core.FrameNavigationStarting+=(o,e)=>{
                 if(active.OwnerPersistent&&MessengerBlocked672(e.Uri)){e.Cancel=true;return;}
@@ -5175,7 +5482,7 @@ active.Nav619="loading";active.Error619=null;active.Http619=0;active.Evidence619
             if(active.OwnerPersistent)InstallEmojiRoutesV4(core);
             core.DOMContentLoaded+=(o,e)=>{if(active.OwnerPersistent&&OwnerTabStillPresent(active)){var pickerReady20261224=InstallEmojiPicker20261223(core);}};
             core.DocumentTitleChanged+=(o,e)=>UpdateOwnerTitle(active);
-            core.HistoryChanged+=(o,e)=>{if(SelectedOrdinaryTab()==active)RefreshNavigationButtons();};
+            core.HistoryChanged+=(o,e)=>{SaveChat694(active,core);if(SelectedOrdinaryTab()==active)RefreshNavigationButtons();};
             core.ContentLoading+=(o,e)=>{if(e.NavigationId==active.NavigationId)active.ErrorPage619=e.IsErrorPage;};
             core.NavigationCompleted+=(o,e)=>{
                 if(stopping||!OwnerTabStillPresent(active))return;

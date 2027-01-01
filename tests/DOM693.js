@@ -1,0 +1,17 @@
+const fs=require('fs'),assert=require('assert');
+const read=n=>fs.readFileSync(n,'utf8').replace(/^\uFEFF/,'');
+global.window={};global.getComputedStyle=()=>({visibility:'visible'});
+const page=eval(read('tests/script4.js')),ref='a'.repeat(36);
+let clicks=0,focus=false,found=false,dup=false,draft='',active=false;
+const el={getClientRects:()=>[1],closest:()=>null,matches:()=>false,click:()=>clicks++,getAttribute:k=>k==='aria-expanded'?'false':active?'Stop generating':'',get value(){return draft}};
+global.document=el.ownerDocument={defaultView:{getComputedStyle},hasFocus:()=>focus,querySelector:q=>q.startsWith('[data-neona-v4')&&found?el:null,querySelectorAll:q=>q.startsWith('[data-neona-v4')?dup?[el,el]:[el]:q.startsWith('textarea')?[el]:q.startsWith('button,')?[el]:[]};
+const act=()=>page({action:'click',ref});
+assert.equal(act().error,'stale_element');found=true;dup=true;assert.equal(act().error,'stale_element');dup=false;assert.equal(act().error,'activation_required');assert.equal(clicks,0);focus=true;const result=act();assert.equal(result.verified,false);assert.equal(clicks,1);
+const src=read('Bridge.cs'),guard=src.split('const string CloseProbe694=@"')[1].split('";var check=')[0];
+assert(guard.length>500&&guard.length<8192&&guard.includes('frame_uninspectable'));
+document.readyState='complete';const safe=()=>eval(guard);
+assert.equal(safe(),'clean');draft='draft';assert.equal(safe(),'nonempty_editor');draft='';active=true;el.title='Stop generating';assert.equal(safe(),'busy');
+require('./Close694.js');
+const emoji=read('EmojiPicker.cs');assert(emoji.includes('[contenteditable=""""]'));assert(emoji.includes('safeEditor(e)'));
+assert(src.includes('attachment_unconfirmed_check_preview'));assert(src.includes('AgentTemporary692'));
+console.log('PASS stale/duplicate refs, focus, unverified dispatch, clean/draft/generating, emoji + upload guards');

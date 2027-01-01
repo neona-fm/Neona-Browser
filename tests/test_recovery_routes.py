@@ -33,5 +33,5 @@ class Recovery(unittest.TestCase):
   d=dict(ok=False,error='owner_stopped');server.enrich_recovery675('browser_slot_read',dict(service='vk',profile='personal'),d);self.assertNotIn('next_tool',d)
  def test_public_port(self):
   self.assertEqual(server.PORT,18787);self.assertEqual(server.PIPE,r'\\.\pipe\Neona.Browser.Public.v1')
-  self.assertEqual(len(server.TOOLS),22)
+  self.assertEqual(len(server.TOOLS),23)
 if __name__=='__main__':unittest.main()

@@ -7,5 +7,5 @@ for service,eid in [('telegram','@tg:send'),('telegram','@tg:confirm:now'),('vk'
  try:call(service,eid)
  except ValueError:pass
  else:raise AssertionError('unsafe route accepted: '+eid)
-assert len(m.TOOLS)==22
+assert len(m.TOOLS)==23
 print('TG_BACKGROUND_ROUTE_TESTS_OK')

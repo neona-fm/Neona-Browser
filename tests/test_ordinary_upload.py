@@ -22,6 +22,6 @@ class UploadSize(unittest.TestCase):
       with self.assertRaises(ValueError):m.normalized_args('browser_tab_file_upload',self.args([realzip]))
    with patch.object(Path,'stat',return_value=S(300*1024*1024)):
     with self.assertRaises(ValueError):m.normalized_args('browser_tab_file_upload',self.args([realzip,realzip]))
- def test_slot_old_limit_unchanged(self):
-  with self.assertRaises(ValueError):m.normalized_args('browser_slot_file_upload',{'service':'vk','profile':'work','paths':[str(realzip)]})
+ def test_slot_large_archive(self):
+  self.assertEqual(m.normalized_args('browser_slot_file_upload',{'service':'vk','profile':'work','paths':[str(realzip)]})['paths'],[str(realzip.resolve())])
 if __name__=='__main__':unittest.main()

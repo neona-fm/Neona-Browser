@@ -5,16 +5,15 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import sys
-src=Path(sys.argv[1]).read_text(encoding='utf-8-sig'); tree=ast.parse(src)
-wanted=[]
-for n in tree.body:
- if isinstance(n,ast.FunctionDef) and n.name.startswith('mcp_monitor_') or isinstance(n,ast.ClassDef) and n.name in ('Handler','MonitorHandler') or isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and (t.id.startswith('MCP_MONITOR_') or t.id=='MONITOR_PORT') for t in n.targets): wanted.append(n)
-TOOLS={'browser_action':{},'browser_groups':{},'browser_diagnostics':{}};READ4=['read'];ACT4=['click','fill'];VERSION='1.2.2';MODERN='2026-07-28';MAX_BODY=524288;VERSIONS=['2025-03-26'];CAPS={};SERVER_INFO={};recent=deque(maxlen=80);gate=threading.Event();entered=threading.Event()
-uniq_json=json.loads
-class OrdinaryUploadSizeError(ValueError):pass
+import runpy,tempfile,os
+sandbox=tempfile.TemporaryDirectory()
+os.environ['LOCALAPPDATA']=sandbox.name
+module=runpy.run_path(sys.argv[1])['mcp_monitor_begin'].__globals__
+for key in ('Handler','MonitorHandler','mcp_monitor_begin','mcp_monitor_finish','mcp_monitor_snapshot'):globals()[key]=module[key]
+gate=threading.Event();entered=threading.Event()
 def prepare4(name,args):
  if not isinstance(args,dict) or 'invalid' in args:raise ValueError('bad')
- return dict(args,id='fixture',op='work4')
+ return dict(args,id='fixture',op='work4',tab_id='ordinary:'+'a'*32+':'+'b'*32)
 def run628(name,cmd):
  if cmd.get('action')=='click':entered.set();gate.wait(5)
  if cmd.get('action')=='fill':return {'ok':False,'error':'PRIVATE_TOKEN_ABC'}
@@ -22,9 +21,10 @@ def run628(name,cmd):
 def discover46(*a):pass
 def enrich_vk671(*a):pass
 def enrich_recovery675(*a):pass
-exec(compile(ast.Module(body=wanted,type_ignores=[]),'mon','exec'),globals())
+module.update({k:globals()[k] for k in ('prepare4','run628','discover46','enrich_vk671','enrich_recovery675')})
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler);PORT=server.server_port;threading.Thread(target=server.serve_forever,daemon=True).start()
 monitor=ThreadingHTTPServer(('127.0.0.1',0),MonitorHandler);MONITOR_PORT=monitor.server_port;threading.Thread(target=monitor.serve_forever,daemon=True).start()
+module.update(PORT=PORT,MONITOR_PORT=MONITOR_PORT)
 def request(path,body=None,headers=None):
  c=http.client.HTTPConnection('127.0.0.1',MONITOR_PORT if path.startswith('/activity') else PORT,timeout=10);h=headers or {};c.request('POST' if body is not None else 'GET',path,json.dumps(body).encode() if body is not None else None,headers={'Content-Type':'application/json',**h});r=c.getresponse();data=r.read();c.close();return r.status,data
 try:

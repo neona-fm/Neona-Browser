@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $src=Join-Path $root 'Browser.cs'
 $bridge=Join-Path $root 'Bridge.cs'
@@ -64,7 +64,7 @@ $o|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $receipt -Encoding UTF8
 if(!$o.success){exit 1}
 
 [IO.File]::WriteAllText((Join-Path $build 'NeonaBrowser.sha256'),(Sha $exe),[Text.Encoding]::ASCII)
-  foreach($n in @('server.py','video63.pyw','Voice','Install.cmd','Start-MCP.cmd','README.md','LICENSE','EmojiAssets','LICENSES','DEPENDENCIES.txt','CHANGELOG.md')){Copy-Item (Join-Path $root $n) $build -Recurse}
+  foreach($n in @('server.py','tools.json','LocalTools.py','video63.pyw','Voice','Install.cmd','Start-MCP.cmd','README.md','LICENSE','EmojiAssets','LICENSES','DEPENDENCIES.txt','CHANGELOG.md')){Copy-Item (Join-Path $root $n) $build -Recurse}
   foreach($n in @('LICENSE.txt','NOTICE.txt')){Copy-Item (Join-Path $deps $n) (Join-Path $build ('WebView2-'+$n))}
   Write-Host $build
   

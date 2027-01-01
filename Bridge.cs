@@ -95,7 +95,7 @@ const fail=error=>({ok:false,error}),ok=x=>({ok:true,...x});
 if(action==='feed'){let v=a.ref&&/^[a-f0-9-]{36}$/.test(a.ref)?roots.map(d=>d.querySelector('[data-neona-v4=""'+a.ref+'""]')).find(Boolean):document.scrollingElement;if(!v)return fail('stale_element');let before=v.scrollTop,height=v.scrollHeight;v.scrollBy(0,a.delta||Math.max(300,v.clientHeight-85));return ok({before,height,y:v.scrollTop,end:v.scrollTop+v.clientHeight>=v.scrollHeight-2})}
 if(['read','search','wait_text','wait_gone'].includes(action)){
 
- let mo=q==='@page'?null:mon631();if(q==='@monaco'&&!mo?.m)return fail('monaco_not_ready');let t=mo?.m?mo.m.getValue():roots.map(d=>read(d.body||d)).join('\n');const needle631=['@monaco','@page'].includes(q)?'':q;let pos=needle631?t.toLowerCase().indexOf(needle631.toLowerCase(),off):off;
+ let mo=q==='@page'?null:mon631();if(q==='@monaco'&&!mo?.m)return fail('monaco_not_ready');let t=q==='@main693'?read(document.querySelector('main,[role=main]')||document.body):mo?.m?mo.m.getValue():roots.map(d=>read(d.body||d)).join('\n');const needle631=['@monaco','@page','@main693'].includes(q)?'':q;let pos=needle631?t.toLowerCase().indexOf(needle631.toLowerCase(),off):off;
 
  if(action.startsWith('wait'))return ok({ready:action==='wait_text'?pos>=0:pos<0});
 
@@ -179,7 +179,7 @@ if(action==='wait_element'||action==='wait_enabled')return ok({ready:!!(a.ref?e&
 
 if(action==='scroll'&&!a.ref){scrollBy(0,a.delta||650);return ok({y:scrollY,height:document.documentElement.scrollHeight})}
 
-if(!e||!visible(e))return fail('stale_element');
+if(!e||!visible(e)||roots.reduce((n,d)=>n+d.querySelectorAll('[data-neona-v4=""'+a.ref+'""]').length,0)!==1)return fail('stale_element');
 
 if(sensitive(e)||e.matches(':disabled,[aria-disabled=true]'))return fail('protected_or_disabled');
 
@@ -188,7 +188,7 @@ if(action==='scroll'){if(a.delta)e.scrollBy(0,a.delta);else e.scrollIntoView({bl
 
 if(action==='download_click'){
  if(e.matches('a[href]')&&new URL(e.href).origin===location.origin&&!e.hasAttribute('download')){let clone=e.ownerDocument.createElement('a');clone.href=e.href;clone.download='';clone.click()}
- else e.click();return ok({dispatched:true})}
+ else {let before693=e.getAttribute('aria-expanded');if(before693!==null&&!e.ownerDocument.hasFocus())return fail('activation_required');e.click();let after693=e.getAttribute('aria-expanded');return ok({dispatched:true,verified:false,expanded:after693,effect:after693!==before693?'aria_changed':'unconfirmed'})}}
 if(action==='format'||action==='insert'){
  if(!e.isContentEditable)return fail('not_rich_editor');
  let d=e.ownerDocument;e.focus();let sel=d.getSelection();
@@ -214,7 +214,7 @@ else if(['fill','clear'].includes(action)){let v=action==='clear'?'':a.value||''
 
 else if(action==='verify')return ok({matches:(e.isContentEditable?(e.innerText==='\n'?'':e.innerText):e.value)===a.value,valid:e.validity?.valid});
 
-else if(action==='click'){if(e.matches(""input[type=file]""))return fail(""use_file_upload"");e.click();return ok({dispatched:true})}
+else if(action==='click'){if(e.matches(""input[type=file]""))return fail(""use_file_upload"");{let before693=e.getAttribute('aria-expanded');if(before693!==null&&!e.ownerDocument.hasFocus())return fail('activation_required');e.click();let after693=e.getAttribute('aria-expanded');return ok({dispatched:true,verified:false,expanded:after693,effect:after693!==before693?'aria_changed':'unconfirmed'})}}
 
 else if(action==='key'){e.focus();if(a.key==='SelectAll'){if(!e.select)return fail('not_editable');e.select()}return ok({focused:e.ownerDocument.activeElement===e})}
 
@@ -418,7 +418,7 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
         if(op=="cleanup"){
             if(group==null||group.Busy||group.Id==OwnerWorkspace)return BridgeError(id,"group_unavailable");
             int removed=0;foreach(var t in publicAgentTabs.Values.Where(t=>t.Workspace==group.Id&&temporary4.Contains(t.Id)).ToArray()){
-                if(MoveSourceReason(t)!=null||SelectedOrdinaryTab()==t||jobs5.Any(j=>j.tab==t.Id&&(j.state=="running"||j.state=="waiting"&&j.until>DateTime.UtcNow)))continue;
+                if(TabCloseReason692(t)!=null||await CheckClosePage692(t)!=null)continue;
                 CloseOwnerTabFromList(t,true);if(!OwnerTabStillPresent(t)){temporary4.Remove(t.Id);removed++;}
             }result["closed"]=removed;return result;
         }
@@ -454,12 +454,30 @@ return ok({valid:e.validity?.valid,selected:e.selectedIndex,matches:action==='se
             }return result;
         }
         if(dialogs5.ContainsKey(tid))return BridgeError(id,"dialog_pending");
+        if(op=="activate_tab"){
+            if(window.WindowState==WindowState.Minimized||!window.IsVisible)return BridgeError(id,"window_focus_required");
+            if(!OwnerTabStillPresent(tab)||MessengerTabBlocked672(tab)||tab.View==null||tab.View.CoreWebView2==null||tab.State!="loaded")return BridgeError(id,"activation_requires_live_tab");
+            var epoch693=tab.NavigationEpoch;
+            ShowPublicAgentTab(tab,true);
+            if(SelectedOrdinaryTab()!=tab||!tab.View.IsVisible)return BridgeError(id,"activation_not_visible");
+            tab.View.Focus();await Task.Delay(120);
+            if(!OwnerTabStillPresent(tab)||SelectedOrdinaryTab()!=tab||tab.NavigationEpoch!=epoch693)return BridgeError(id,"selection_changed");
+            bool focus693=await tab.View.CoreWebView2.ExecuteScriptAsync("document.hasFocus() && document.visibilityState==='visible'")=="true";
+            if(SelectedOrdinaryTab()!=tab||tab.NavigationEpoch!=epoch693)return BridgeError(id,"selection_changed");
+            result["tab_id"]=tid;result["active"]=true;result["focused"]=focus693;result["verified"]=focus693;
+            result["next_tool"]="browser_page";result["next_arguments"]=new Dictionary<string,object>{{"action","controls"},{"tab_id",tid}};
+            if(!focus693){result["ok"]=false;result["error"]="window_focus_required";result["reason"]="Select the browser window manually, then re-read controls.";}
+            return result;
+        }
         if((op=="close_tab"||op=="move_tab")&&jobs5.Any(j=>j.tab==tid&&(j.state=="running"||j.state=="waiting"&&j.until>DateTime.UtcNow)))return BridgeError(id,"download_busy");
         if(op=="close_tab"||op=="move_tab"){
-            if(!temporary4.Contains(tid)||MoveSourceReason(tab)!=null||activeWorkspace==tab.Workspace&&agentWorkspaces[tab.Workspace].SelectedId==tid)return BridgeError(id,"only_idle_background_agent_tabs");
             if(op=="close_tab"){
+                string closeReason692=TabCloseReason692(tab);
+                if(closeReason692==null)closeReason692=await CheckClosePage692(tab);
+                if(closeReason692!=null){var denied692=BridgeError(id,"tab_close_blocked");denied692["reason"]=closeReason692;denied692["tab_id"]=tid;denied692["next_tool"]="browser_tabs";denied692["next_arguments"]=new Dictionary<string,object>{{"group",tab.Workspace}};return denied692;}
                 CloseOwnerTabFromList(tab,true);if(OwnerTabStillPresent(tab))return BridgeError(id,"close_failed");
             }else{
+                if(!temporary4.Contains(tid)||MoveSourceReason(tab)!=null||activeWorkspace==tab.Workspace&&agentWorkspaces[tab.Workspace].SelectedId==tid)return BridgeError(id,"only_idle_background_agent_tabs");
                 if(group==null||group.Id==OwnerWorkspace||!MoveOrdinaryTabCore(tab,group,true))return BridgeError(id,"move_failed");
                 string movedId="ordinary:"+group.Id+":"+tid.Substring(tid.LastIndexOf(':')+1);temporary4.Add(movedId);result["tab_id"]=movedId;
             }
@@ -522,7 +540,8 @@ if(new Uri(tab.View.CoreWebView2.Source).Host=="webconsole.timeweb.ru")result["c
                 await Task.WhenAny(pending5,Task.Delay(500));await Task.Delay(150);
                 if(opened5.ContainsKey(tid))result["new_tab_id"]=opened5[tid];
                 if(dialogs5.ContainsKey(tid))result["dialog"]=dialogs5[tid].Kind.ToString();
-                if(!pending5.IsCompleted||result.Count>2){result["dispatched"]=true;return result;}
+                if(!pending5.IsCompleted){result["ok"]=false;result["error"]="effect_unknown";result["dispatched"]=null;result["verified"]=false;return result;}
+                if(result.Count>2){var click693=json.Deserialize<Dictionary<string,object>>(await pending5);if(click693==null)return BridgeError(id,"effect_unknown");if(!true.Equals(click693["ok"]))return click693;result["dispatched"]=true;result["verified"]=false;return result;}
             }
             var x=json.Deserialize<Dictionary<string,object>>(await pending5);
             if(x==null||!x.ContainsKey("ok"))return BridgeError(id,"page_unavailable");
@@ -1105,7 +1124,7 @@ return bad('result_unconfirmed_check_wall_no_retry',{submitted:true,verified:fal
     // Адрес доступен только текущей учётной записи Windows. В журнал не попадает.
     static string Protect41(Uri uri,string id){
         if(uri.AbsoluteUri.Length>6000||uri.Scheme!="https"||uri.UserInfo!=""||System.Text.RegularExpressions.Regex.IsMatch(uri.AbsoluteUri,@"(?i)([?&#](code|token|access_token|id_token|password|session|signature)=|/oauth/|/logout\b)"))return null;
-        try{return Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(uri.AbsoluteUri),Encoding.UTF8.GetBytes(id),System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{return null;}
+        try{return Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(Chat694(uri.AbsoluteUri,uri.AbsoluteUri)),Encoding.UTF8.GetBytes(id),System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{return null;}
     }
     Uri Restore41(Uri origin,string id,string encoded){
         if(String.IsNullOrEmpty(encoded))return origin;
@@ -1348,8 +1367,8 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
             {"tabs",publicAgentTabs.Values.Where(t=>t.Workspace==w.Id)
                 .Select(t=>new Dictionary<string,object>{
                     {"tab_id",t.Id},{"url",SafeTabAddress669(CurrentSource669(t))},{"url_scope",TabUrlScope669(t)},
-                    {"state",t.State},{"last_navigation",Navigation619(t)},{"chat_ref",t.View==null||t.View.CoreWebView2==null?"":ChatRef45(t.View.CoreWebView2.Source)},{"active_in_group",w.SelectedId==t.Id},
-                    {"agent_opened",agentBridgeOpened.Contains(t.Id)}
+                    {"state",t.State},{"last_navigation",Navigation619(t)},{"chat_ref",t.View==null||t.View.CoreWebView2==null?"":ChatRef45(t.View.CoreWebView2.Source)},{"active_in_group",w.SelectedId==t.Id},{"window_active",window.IsActive},{"active",SelectedOrdinaryTab()==t&&t.Frame!=null&&t.Frame.IsVisible},{"epoch",t.NavigationEpoch},{"owner",t.AgentTemporary692?"agent_temporary":"owner_or_unknown"},
+                    {"title",TabCaption(t)},{"agent_opened",t.AgentTemporary692},{"agent_seen_current_session",agentBridgeOpened.Contains(t.Id)},{"close_reason",TabCloseReason692(t)},{"close_requires_page_check",TabCloseReason692(t)==null},{"next_tool",TabCloseReason692(t)==null?"browser_action":null},{"next_arguments",TabCloseReason692(t)==null?new Dictionary<string,object>{{"tab_id",t.Id},{"action","close_tab"}}:null}
                 }).ToArray()}
         };
     }
@@ -1375,6 +1394,77 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
         }else{
             tab.Frame.Visibility=Visibility.Collapsed;
         }
+    }
+
+
+    // Persisted origin is not authority for arbitrary owner tabs. Exact close
+    // requires our own unadopted temporary tab, an idle background controller
+    // and an affirmative read-only page check. Return reasons, never form data.
+    private string TabCloseReason692(PublicAgentTab t){
+        if(t==null||!t.AgentTemporary692||t.Workspace==OwnerWorkspace)return "owner_or_unknown_tab";
+        if(pinned58.Contains(t.Id))return "pinned_tab";
+        string reason=MoveSourceReason(t);if(reason!=null)return reason;
+        if(activeWorkspace==t.Workspace&&agentWorkspaces[t.Workspace].SelectedId==t.Id)return "owner_selected_tab";
+        if(dialogs5.ContainsKey(t.Id))return "dialog_pending";
+        if(jobs5.Any(j=>j.tab==t.Id&&(j.state=="running"||j.state=="waiting"&&j.until>DateTime.UtcNow)))return "download_busy";
+        return null;
+    }
+    private async Task<string> CheckClosePage692(PublicAgentTab t){
+        try{
+            if(TabCloseReason692(t)!=null)return TabCloseReason692(t);
+            if(t.State=="restored"){var ready=await RegularTabReady(t.Id);if(ready==null||!Object.ReferenceEquals(ready,t))return "page_close_check_unavailable";}
+            var core=t.View==null?null:t.View.CoreWebView2;
+            if(core==null||t.State!="loaded")return "page_close_check_unavailable";
+            var closeEpoch693=t.NavigationEpoch;string source=core.Source;const string CloseProbe694=@"(()=>{try{
+              if(window.onbeforeunload||document.readyState!=='complete')return 'not_verified';
+              if(document.querySelector('input[type=password]'))return 'password';
+              if(document.querySelector('dialog[open],[role=dialog],[role=alertdialog]'))return 'dialog';
+              if(document.querySelector('button[data-testid=stop-button],[aria-busy=true]'))return 'busy';
+              if(Array.from(document.querySelectorAll('*')).some(n=>n.shadowRoot&&n.shadowRoot.querySelector('input,textarea,[contenteditable],iframe,button,[role=dialog],[aria-busy=true]')))return 'not_verified';
+              let editor=false;
+              for(const e of document.querySelectorAll('textarea,[contenteditable]:not([contenteditable=false]),input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]),[role=textbox]')){
+                if([e.value,e.innerText,e.textContent].some(v=>String(v||'').trim())||(e.files&&e.files.length))return 'nonempty_editor';
+                if(e.matches('textarea,[contenteditable=true],[role=textbox]')&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible')editor=true;
+              }
+              for(const e of document.querySelectorAll('button,[role=button]')){
+                if(!e.getClientRects().length||getComputedStyle(e).visibility==='hidden')continue;
+                const s=(e.getAttribute('aria-label')||e.title||e.innerText||'').trim().toLowerCase();
+                if(s==='остановить'||s==='stop'||s.includes('stop generating')||s.includes('остановить генерацию'))return 'busy';
+                if(e.getAttribute('data-testid')==='send-button'&&!e.disabled)return 'not_verified';
+              }
+              const frames=document.querySelectorAll('iframe');
+              if(!frames.length)return 'clean';
+              const f=frames[0],r=f.getBoundingClientRect();
+              if(location.origin!=='https://chatgpt.com'||frames.length!==1||f.hasAttribute('srcdoc')||document.activeElement===f||
+                !f.src||new URL(f.src).origin!=='https://cdn.platform.openai.com'||
+                (f.getClientRects().length&&r.width>0&&r.height>0&&getComputedStyle(f).visibility!=='hidden'))return 'frame_uninspectable';
+              return editor?'dil':'not_verified';
+            }catch(_){return 'not_verified';}})()";var check=core.ExecuteScriptAsync(CloseProbe694);
+            if(await Task.WhenAny(check,Task.Delay(3000))!=check)return "page_close_check_unavailable";
+            var verdict=json.Deserialize<string>(await check);
+            var prefix694=t.Id+"|";
+            var frames694=frames5.Where(x=>x.Key.StartsWith(prefix694,StringComparison.Ordinal)).Select(x=>x.Value).ToArray();
+            if(verdict=="dil"){
+                if(frames694.Length!=1)return "frame_uninspectable";
+                var frame694=frames694[0];
+                try{
+                    var passive=frame694.ExecuteScriptAsync(@"(()=>{try{
+                      return location.origin==='https://cdn.platform.openai.com'&&document.title==='DIL Runner'&&
+                        document.readyState==='complete'&&!document.hasFocus()&&!window.onbeforeunload&&
+                        !document.querySelector('input,textarea,select,button,form,iframe,object,embed,a[href],audio,video,dialog,[contenteditable],[role],[tabindex],[onclick],[aria-busy=true]')&&
+                        !Array.from(document.querySelectorAll('*')).some(e=>e.shadowRoot);
+                    }catch(_){return false}})()");
+                    if(await Task.WhenAny(passive,Task.Delay(2000))!=passive||await passive!="true")return "frame_uninspectable";
+                    var again=core.ExecuteScriptAsync(CloseProbe694);
+                    if(await Task.WhenAny(again,Task.Delay(2000))!=again||await again!=await check||
+                       !frames5.Where(x=>x.Key.StartsWith(prefix694,StringComparison.Ordinal)).Select(x=>x.Value).SequenceEqual(frames694))return "frame_uninspectable";
+                }catch{return "frame_uninspectable";}
+            }else if(verdict=="clean"&&frames694.Length!=0)return "frame_uninspectable";
+            if(!OwnerTabStillPresent(t)||t.View==null||t.View.CoreWebView2!=core||core.Source!=source||closeEpoch693!=t.NavigationEpoch)return "page_changed_during_close_check";
+            string reason=TabCloseReason692(t);if(reason!=null)return reason;
+            if(verdict=="clean"||verdict=="dil")return null;
+            return new[]{"busy","dialog","password","nonempty_editor","frame_uninspectable"}.Contains(verdict)?verdict:"not_verified";
+        }catch{return "page_close_check_unavailable";}
     }
 
     private async Task<Dictionary<string,object>> BridgeOpenTab(string id,AgentWorkspace group,string address,bool forceNew=false){
@@ -1412,7 +1502,7 @@ return {ok:true,title:a.dotTitle,busy,has_draft:!!(ready&&read()),text:lines.joi
         string suffix=Guid.NewGuid().ToString("N");
         var tab=new PublicAgentTab{Key=group.Id+"|manual|"+suffix,
             Id="ordinary:"+group.Id+":"+suffix,Workspace=group.Id,Url=url.AbsoluteUri,
-            State="restored",Manual=true,OwnerPersistent=true,ManualProfile=OwnerGroupProfile(group.Id)};
+            State="restored",Manual=true,OwnerPersistent=true,ManualProfile=OwnerGroupProfile(group.Id),AgentTemporary692=true};
         tab.Frame=new Border{Child=Text("Вкладка готова к открытию",15,Brushes.Black),Visibility=Visibility.Collapsed};
         string before=group.SelectedId;bool added=false;
         try{
@@ -2712,6 +2802,11 @@ string script=@"(()=>{
         }catch{return false;}
     }
 
+    // Both local path-only CDP upload routes share the same bounded size policy.
+    private static string SlotUploadSizeError691(long length,long already){
+        return OrdinaryUploadSizeError683(length,already);
+    }
+
     private async Task<Dictionary<string,object>> BridgeSlotFileUpload(
         string id,string key,object rawPaths,bool inspectOnly)
     {
@@ -2734,10 +2829,10 @@ string script=@"(()=>{
                 full=Path.GetFullPath(path);
                 if(!File.Exists(full))return BridgeError(id,"file_missing");
                 var info=new FileInfo(full);
-                if(info.Length<=0||info.Length>52428800L)return BridgeError(id,"invalid_file_size");
+                string sizeError=SlotUploadSizeError691(info.Length,total);
+                if(sizeError.Length!=0)return BridgeError(id,sizeError);
                 if((info.Attributes&FileAttributes.ReparsePoint)!=0)return BridgeError(id,"file_link_denied");
                 total+=info.Length;
-                if(total>52428800L)return BridgeError(id,"files_too_large");
             }catch{return BridgeError(id,"file_unreadable");}
             paths.Add(full);
         }

@@ -15,7 +15,11 @@ class PublicRelease(unittest.TestCase):
         for cmd in ("@vk:compose","@vk:publish","@vk:42:testopts","@vk:delete:1"):
             with self.subTest(cmd=cmd),self.assertRaises(ValueError):self.command("browser_slot_click",element_id=cmd)
     def test_tools_and_public_port(self):
-        self.assertEqual(len(server.TOOLS),22)
+        self.assertEqual(len(server.TOOLS),23)
+        self.assertEqual(server.VERSION,"2.0.0")
+        self.assertEqual(server.MONITOR_PORT,18788)
+        self.assertIn("browser_ops",server.TOOLS)
+        self.assertIn("activate_tab",server.ACT4)
         self.assertEqual(server.PORT,18787)
         self.assertEqual(server.PIPE,r"\\.\pipe\Neona.Browser.Public.v1")
         self.assertIn("@vk:send:GROUP_ID",server.TOOLS["browser_slot_paste_text"]["description"])

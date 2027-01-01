@@ -35,7 +35,7 @@ public sealed partial class NeonaCommunicationHost
         string id="",nonce;
         int failures;
         DateTime started,retry;
-        void Show(string label,string message){toggle.Content="Туннель · "+label;status.Text=message;}
+        void Show(string label,string message){toggle.Content="● Туннель · "+label;toggle.Foreground=label=="онлайн"?System.Windows.Media.Brushes.DarkGreen:(label=="повтор"||label=="ошибка"||label=="выкл.")?System.Windows.Media.Brushes.DarkRed:System.Windows.Media.Brushes.DarkGoldenrod;status.Text=message;}
         string[] Read(){return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Profile),null,DataProtectionScope.CurrentUser)).Split('\n');}
         public TunnelPanel(Window owner,StackPanel row){
             row.Children.Add(toggle);
@@ -98,13 +98,38 @@ public sealed partial class NeonaCommunicationHost
         }
         void Reset(){End(client);client=null;End(server);server=null;failures=0;}
         void Stop(){active=false;Reset();}
-        static bool Ready(){
+        // Подтверждаем владельца IPv4 listener, не обращаясь к чужому приложению.
+        [System.Runtime.InteropServices.DllImport("iphlpapi.dll")]
+        static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool sort, int family, int kind, uint reserved);
+        internal static bool OwnsListener(int pid,int port){
+            int size=0;IntPtr p=IntPtr.Zero;
             try{
+                if(pid<=0||GetExtendedTcpTable(p,ref size,false,2,3,0)!=122||size<4||size>16777216)return false;
+                p=System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+                if(GetExtendedTcpTable(p,ref size,false,2,3,0)!=0)return false;
+                int count=System.Runtime.InteropServices.Marshal.ReadInt32(p);
+                if(count<0||count>(size-4)/24)return false;
+                for(int i=0;i<count;i++){
+                    int off=4+i*24;
+                    if(System.Runtime.InteropServices.Marshal.ReadInt32(p,off+4)==0x0100007f&&
+                        (System.Runtime.InteropServices.Marshal.ReadByte(p,off+8)*256+System.Runtime.InteropServices.Marshal.ReadByte(p,off+9))==port&&
+                        System.Runtime.InteropServices.Marshal.ReadInt32(p,off+20)==pid)return true;
+                }
+            }catch{}finally{if(p!=IntPtr.Zero)System.Runtime.InteropServices.Marshal.FreeHGlobal(p);}
+            return false;
+        }
+        internal static Process localServer;
+        internal static bool Local(int port){
+            try{var p=localServer;return p!=null&&!p.HasExited&&OwnsListener(p.Id,port);}catch{return false;}
+        }
+        static bool Ready(int pid){
+            try{
+                if(!Local(18787)||!OwnsListener(pid,18083))return false;
                 Func<string,string> get=path=>{
                     var req=System.Net.WebRequest.Create("http://127.0.0.1:18083/"+path);
-                    req.Proxy=null;req.Timeout=2000;
+                    req.Proxy=null;req.Timeout=2000;((System.Net.HttpWebRequest)req).AllowAutoRedirect=false;
                     using(var res=req.GetResponse())
-                    using(var reader=new StreamReader(res.GetResponseStream()))return reader.ReadToEnd();
+                    {if(((System.Net.HttpWebResponse)res).StatusCode!=System.Net.HttpStatusCode.OK)throw new IOException();using(var reader=new StreamReader(res.GetResponseStream()))return reader.ReadToEnd();}
                 };
                 get("readyz");
                 var m=Regex.Match(get("metrics"),@"(?m)^\w*commands_poll_last_successful_timestamp_seconds(?:\{[^}]*\})?\s+([0-9.eE+-]+)");
@@ -119,7 +144,7 @@ public sealed partial class NeonaCommunicationHost
                 if(server==null){
                     nonce=Guid.NewGuid().ToString("N");
                     var si=new ProcessStartInfo(Bundle(@"runtime\python.exe"),"-I -B server.py "+nonce){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Bundle("."),RedirectStandardInput=true};
-                    server=Process.Start(si);started=DateTime.UtcNow;
+                    server=Process.Start(si);localServer=server;started=DateTime.UtcNow;
                     Show("запуск","Запускаю локальный MCP на 127.0.0.1:18787…");return;
                 }
                 if(server.HasExited)throw new IOException();
@@ -134,9 +159,9 @@ public sealed partial class NeonaCommunicationHost
                     client=Process.Start(info);started=DateTime.UtcNow;Show("ждём","MCP запущен. Жду ответа OpenAI…");return;
                 }
                 if(client.HasExited)throw new IOException();
-                var current=client;
-                bool ok=await Task.Run(()=>Ready());
-                if(current!=client)return;
+                var current=client;int pid=current.Id;
+                bool ok=await Task.Run(()=>Ready(pid));
+                if(current!=client)return;if(current.HasExited||server.HasExited)throw new IOException();
                 if(ok){failures=0;Show("онлайн","OpenAI отвечает. MCP работает на 127.0.0.1:18787.");}
                 else{
                     Show("ждём","Нет подтверждения от OpenAI. Проверьте сеть, ID и ключ.");

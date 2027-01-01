@@ -1,0 +1,968 @@
+{
+  "version": "2.0.0",
+  "tools": {
+    "browser_groups": {
+      "title": "Neona Browser — группы",
+      "description": "List the real local Neona Browser tab groups without activating any window or changing the owner's current tab.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    "browser_tabs": {
+      "title": "Neona Browser — вкладки группы",
+      "description": "List tabs of any named Neona Browser group or the ungrouped browser tray. No OS mouse or keyboard.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Visible group name or exact group ID."
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "group"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    "browser_open": {
+      "title": "Neona Browser — открыть вкладку",
+      "description": "Open or reuse an HTTPS website in a named Neona Browser group without changing the selected group or window foreground. This is a real WebView2 tab. VK community publishing and scheduling: use the messenger block, not ordinary tabs. Choose the explicitly requested profile work/personal; browser_slot_read(service='vk',profile=...). Use browser_slot_read/find/click/file_upload/paste_text; @vk:help gives the full route. Do not switch profiles or leave an existing draft; verify group/admin and queue. Ordinary tabs are for reading unless the owner explicitly requests that route. Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Visible group name or exact group ID; not ungrouped."
+          },
+          "url": {
+            "type": "string",
+            "description": "HTTPS page to open."
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "group",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    "browser_read": {
+      "title": "Neona Browser — читать открытую вкладку",
+      "description": "Read rendered text and visible account UI of any owner WebView2 tab, including tabs opened before the agent connection, without switching the browser foreground. Never reads form values, passwords, cookies or tokens. Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string",
+            "description": "Exact tab ID from browser_open."
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_account": {
+      "title": "Neona Browser — аккаунт вкладки",
+      "description": "Read the currently signed-in account identity from the visible ChatGPT profile menu of an existing owner tab. Briefly opens and closes only the in-page account menu; no OS mouse, passwords, cookies or tokens.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string",
+            "description": "Exact tab ID from browser_tabs."
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    "browser_tab_find": {
+      "title": "Neona Browser — поиск элементов обычной вкладки",
+      "description": "Find visible buttons, links and editable fields in an exact ordinary owner WebView2 tab, without switching the owner's window. Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_tab_click": {
+      "title": "Neona Browser — нажатие в обычной вкладке",
+      "description": "Click exactly one previously found visible element in an exact ordinary owner WebView2 tab, without OS mouse or keyboard. Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "element_id": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id",
+          "element_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    "browser_tab_type": {
+      "title": "Neona Browser — ввод текста в обычной вкладке",
+      "description": "Replace the content of a previously found editable field in a selected ordinary WebView2 tab, without submitting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "element_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1600
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id",
+          "element_id",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_slots": {
+      "title": "Neona Browser — слоты «Связи»",
+      "description": "List all communication slots by explicit service and profile (work/personal), including state, URL and isolated WebView2 profile, without switching the owner's foreground or selected surface.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    "browser_slot_screenshot": {
+      "title": "Neona Browser — снимок рабочего слота",
+      "description": "Capture JPEG pixels of an explicitly addressed real WebView2 communication slot without changing desktop focus. Returns an image, not just text. Denies password pages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "max",
+              "vk",
+              "instagram"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ]
+          }
+        },
+        "required": [
+          "service",
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_slot_read": {
+      "title": "Neona Browser — читать слот «Связи»",
+      "description": "Read rendered visible text and interactive element descriptors from one explicit communication slot. Requires service and profile, never reads cookies, tokens, passwords or field values, and does not switch the owner's foreground. VK: open exact numeric community in selected slot via browser_slot_click element_id=@vk:open:GROUP_ID. Read state; do not use ordinary tabs for new VK publishing. For clips, wait until 'Клип загружен и обработан'; never duplicate upload on timeout. For browser_timeout_no_retry or slot_changed_after_upload follow next_tool/next_arguments; never replay an uncertain write or attachment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "max",
+              "vk",
+              "instagram"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ]
+          }
+        },
+        "required": [
+          "service",
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_slot_find": {
+      "title": "Neona Browser — найти элемент в слоте",
+      "description": "Telegram Web K: browser_slot_find(query='@article') checks channel, menu, editor, blocks. browser_slot_click(element_id='@article:attach') lists attachments. @article:new opens Article only when no draft; reuse an open editor. browser_slot_paste_text(element_id=editor,text=paragraphs) only into empty editor. Click @article:caret:N or @article:caret:N:OFFSET (paragraph 1-based, UTF-16), then browser_slot_file_upload(paths=[one absolute Windows image path]); verify figure_index and @article blocks after each image; @article:page:18 for more. Schedule: click @article:calendar, use fresh pick IDs, browser_slot_type for time, recheck @article, click fresh confirm once. Check @article:queue then find @article:message:ID. Never retry confirmation or substitute Send. Immediate publication only on explicit request: find Send/Отправить, click verified button once and verify channel. VK: browser_slot_find @vk:help, @vk:GROUP_ID:state. browser_slot_paste_text @vk:send:GROUP_ID JSON text, paths, publish=false for preview. Telegram Web K: @article returns editor, paragraphs, controls and scheduled messages. @article:message:ID reads one message. VK: @posts or @posts:text or @posts:wall-123_45 returns post URLs and menu element_ids. @viewport reports dimensions. @zoom:85 sets slot zoom (50-200 percent, reset @zoom:100). @media lists numbered images, audio and videos. @seek:N:seconds pauses and seeks. @file:N saves accessible full source up to 32 MiB, @audio:job returns WAV up to 90 seconds from completed media. Use @stories for visible Instagram story circles on home. Use @attachment for JPEG of dominant visible photo or video frame including Instagram stories, @save for image plus verified permanent path (check capture_source, visible_frame is a crop), @visual.screenshot for full view, @downloads for verified paths and status after clicking Download. Find visible interactive elements in one explicit communication slot by text, aria-label, placeholder, title or role. Returns temporary element_id values for click/type. VK wall deletion: @vk:post-delete:-GROUP_POST; inspect exact target, prepare then confirm only explicit deletion. VK scoped @vk:post-media:POST_ID, @vk:post-file:POST_ID:REF; @vk:dm:PEER_ID. Never use global @media for proposed posts. Telegram обычная отложка: @tg:help, @tg:state. VK: open exact numeric community in selected slot via browser_slot_click element_id=@vk:open:GROUP_ID. Read state; do not use ordinary tabs for new VK publishing. For clips, wait until 'Клип загружен и обработан'; never duplicate upload on timeout. For browser_timeout_no_retry or slot_changed_after_upload follow next_tool/next_arguments; never replay an uncertain write or attachment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "max",
+              "vk",
+              "instagram"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "service",
+          "profile",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_slot_click": {
+      "title": "Neona Browser — нажать элемент в слоте",
+      "description": "Telegram Web K: browser_slot_find(query='@article') checks channel, menu, editor, blocks. browser_slot_click(element_id='@article:attach') lists attachments. @article:new opens Article only when no draft; reuse an open editor. browser_slot_paste_text(element_id=editor,text=paragraphs) only into empty editor. Click @article:caret:N or @article:caret:N:OFFSET (paragraph 1-based, UTF-16), then browser_slot_file_upload(paths=[one absolute Windows image path]); verify figure_index and @article blocks after each image; @article:page:18 for more. Schedule: click @article:calendar, use fresh pick IDs, browser_slot_type for time, recheck @article, click fresh confirm once. Check @article:queue then find @article:message:ID. Never retry confirmation or substitute Send. Immediate publication only on explicit request: find Send/Отправить, click verified button once and verify channel. VK: browser_slot_find @vk:help, @vk:GROUP_ID:state. browser_slot_paste_text @vk:send:GROUP_ID JSON text, paths, publish=false for preview. Telegram slot: @article:new, @article:caret:3 then one image upload, @article:calendar, verify date and use fresh confirm ID, @article:queue. VK post search: after typing use submit_element_id from search field as element_id to press Enter. Instagram: pass a canonical HTTPS post or reel URL as element_id to navigate in the chosen profile. Otherwise click exactly one previously found element in an explicitly addressed communication slot. This can trigger normal website actions, including sending if the selected control is a send button. VK wall delete: exact @vk:post-delete-prepare/confirm/cancel IDs; confirm only explicitly authorized target. VK DM: exact prepare/confirm/cancel token from listing; confirm only explicit delete_for_all=true. Telegram обычные посты: @tg:calendar opens native schedule; use fresh @tg:pick/confirm IDs and verify date/time, then @tg:queue. Never immediate send. VK: open exact numeric community in selected slot via browser_slot_click element_id=@vk:open:GROUP_ID. Read state; do not use ordinary tabs for new VK publishing. For clips, wait until 'Клип загружен и обработан'; never duplicate upload on timeout. For browser_timeout_no_retry or slot_changed_after_upload follow next_tool/next_arguments; never replay an uncertain write or attachment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "max",
+              "vk",
+              "instagram"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ]
+          },
+          "element_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "service",
+          "profile",
+          "element_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    "browser_slot_type": {
+      "title": "Neona Browser — ввести текст в слоте",
+      "description": "Replace text in a found editable element, or in the active editable of a specific communication slot when element_id is omitted or 'active'. Handles modal captions without submitting. For browser_timeout_no_retry or slot_changed_after_upload follow next_tool/next_arguments; never replay an uncertain write or attachment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "max",
+              "vk",
+              "instagram"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ]
+          },
+          "element_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "service",
+          "profile",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_slot_paste_text": {
+      "title": "Neona Browser — вставить длинный текст без потери абзацев",
+      "description": "Telegram Web K: browser_slot_find(query='@article') checks channel, menu, editor, blocks. browser_slot_click(element_id='@article:attach') lists attachments. @article:new opens Article only when no draft; reuse an open editor. browser_slot_paste_text(element_id=editor,text=paragraphs) only into empty editor. Click @article:caret:N or @article:caret:N:OFFSET (paragraph 1-based, UTF-16), then browser_slot_file_upload(paths=[one absolute Windows image path]); verify figure_index and @article blocks after each image; @article:page:18 for more. Schedule: click @article:calendar, use fresh pick IDs, browser_slot_type for time, recheck @article, click fresh confirm once. Check @article:queue then find @article:message:ID. Never retry confirmation or substitute Send. Immediate publication only on explicit request: find Send/Отправить, click verified button once and verify channel. VK: browser_slot_find @vk:help, @vk:GROUP_ID:state. browser_slot_paste_text @vk:send:GROUP_ID JSON text, paths, publish=false for preview. Paste complete Unicode text (including Cyrillic, emoji and blank lines) into the active editable of a specifically addressed communication slot. In-memory chunked transport bypasses the 8 KiB named-pipe command limit. No OS clipboard, keyboard simulation or sending. Returns exact-match verification. VK: element_id @vk:send:GROUP_ID, text JSON {\"text\":\"...\",\"paths\":[],\"publish\":true}. Open target community first. Never retry an uncertain submission. For browser_timeout_no_retry or slot_changed_after_upload follow next_tool/next_arguments; never replay an uncertain write or attachment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "max",
+              "vk",
+              "instagram"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 50000
+          },
+          "element_id": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Optional element ID from browser_slot_find. Defaults to active editor."
+          }
+        },
+        "required": [
+          "service",
+          "profile",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_slot_file_upload": {
+      "title": "Neona Browser — прикрепить файл в слоте «Связь»",
+      "description": "Telegram Web K: browser_slot_find(query='@article') checks channel, menu, editor, blocks. browser_slot_click(element_id='@article:attach') lists attachments. @article:new opens Article only when no draft; reuse an open editor. browser_slot_paste_text(element_id=editor,text=paragraphs) only into empty editor. Click @article:caret:N or @article:caret:N:OFFSET (paragraph 1-based, UTF-16), then browser_slot_file_upload(paths=[one absolute Windows image path]); verify figure_index and @article blocks after each image; @article:page:18 for more. Schedule: click @article:calendar, use fresh pick IDs, browser_slot_type for time, recheck @article, click fresh confirm once. Check @article:queue then find @article:message:ID. Never retry confirmation or substitute Send. Immediate publication only on explicit request: find Send/Отправить, click verified button once and verify channel. Attach 1–8 existing absolute local files (up to 512 MiB total) to an explicitly selected communication slot via its own WebView2 file input and Chromium DevTools. Does not open native dialogs or send the message. inspect_only=true with paths=[] previews file input candidates without attaching anything. Check actual attachment or processing before sending. VK: open exact numeric community in selected slot via browser_slot_click element_id=@vk:open:GROUP_ID. Read state; do not use ordinary tabs for new VK publishing. For clips, wait until 'Клип загружен и обработан'; never duplicate upload on timeout. For browser_timeout_no_retry or slot_changed_after_upload follow next_tool/next_arguments; never replay an uncertain write or attachment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "max",
+              "vk",
+              "instagram"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ]
+          },
+          "paths": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 0,
+                "maxItems": 8
+              }
+            ]
+          },
+          "inspect_only": {
+            "type": "boolean",
+            "description": "Report file input candidates without selecting files."
+          }
+        },
+        "required": [
+          "service",
+          "profile",
+          "paths"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_tab_screenshot": {
+      "title": "Neona Browser · screenshot",
+      "description": "JPEG видимой области выбранной вкладки без снимка рабочего стола.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_tab_paste_text": {
+      "title": "Neona Browser · paste_text",
+      "description": "Заменить текст в поле из browser_tab_find без отправки, до 262144 байт UTF-8.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "element_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id",
+          "element_id",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_tab_file_upload": {
+      "title": "Neona Browser · file_upload",
+      "description": "Прикрепить 1–8 локальных файлов к обычной вкладке (до 512 МиБ суммарно). Сначала inspect_only=true без paths. Для выбора поля передать element_id из inputs. Сайт может сразу начать загрузку. VK community publishing and scheduling: use the messenger block, not ordinary tabs. Choose the explicitly requested profile work/personal; browser_slot_read(service='vk',profile=...). Use browser_slot_read/find/click/file_upload/paste_text; @vk:help gives the full route. Do not switch profiles or leave an existing draft; verify group/admin and queue. Ordinary tabs are for reading unless the owner explicitly requests that route. Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "paths": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 0,
+                "maxItems": 8
+              }
+            ]
+          },
+          "inspect_only": {
+            "type": "boolean"
+          },
+          "element_id": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string",
+            "description": "Optional active group lease"
+          }
+        },
+        "required": [
+          "tab_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_page": {
+      "description": "Read ordinary tab text in chunks, search, list controls and refs, links, images, tables, errors or wait. offset starts at 0. Use exact tab_id. frames gives frame IDs for frame parameter. viewport returns shot for point actions. transfers tracks downloads. opened gives popup tab. dialog checks JS dialog. VK community publishing and scheduling: use the messenger block, not ordinary tabs. Choose the explicitly requested profile work/personal; browser_slot_read(service='vk',profile=...). Use browser_slot_read/find/click/file_upload/paste_text; @vk:help gives the full route. Do not switch profiles or leave an existing draft; verify group/admin and queue. Ordinary tabs are for reading unless the owner explicitly requests that route. Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "shot": {
+            "type": "string"
+          },
+          "job": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "frames",
+              "opened",
+              "dialog",
+              "transfers",
+              "viewport",
+              "downloads",
+              "read",
+              "search",
+              "controls",
+              "links",
+              "images",
+              "headings",
+              "tables",
+              "errors",
+              "status",
+              "wait_text",
+              "wait_gone",
+              "wait_element",
+              "wait_enabled",
+              "wait_loaded"
+            ]
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "delta": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "timeout_ms": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "x2": {
+            "type": "integer"
+          },
+          "y2": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    "browser_action": {
+      "description": "activate_tab selects an already loaded exact named-group tab. Confirm focused then refresh controls. dispatched is never proof of effect. document without ref saves current .pdf up to 8 MiB. Manage named groups and ordinary tabs. Use ref from browser_page, target for drag. group is exact group ID. acquire returns a lease token for exclusive changes. Use browser_tabs first: title, agent_opened (own unadopted temporary provenance), close_reason and next_arguments. A null close_reason permits an attempt; the action still checks the page for active work and unsaved input. Only close own temporary tabs or empty agent groups. Never close owner or unknown tabs. point_click/hover/double/drag need viewport shot and image x,y, plus x2,y2 for drag. download uses link/button ref, cancel_download uses job. format value bold/italic/underline/strikeThrough/undo/redo/insertOrderedList/insertUnorderedList/removeFormat. feed scrolls up to limit steps. Owner may enable messenger-only mode for VK, Instagram, Telegram, WhatsApp. If ordinary_messenger_only, use browser_slot_* with selected service and explicit work/personal; never retry the ordinary tab. Only owner checkbox can disable it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "shot": {
+            "type": "string"
+          },
+          "job": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "activate_tab",
+              "download",
+              "cancel_download",
+              "feed",
+              "format",
+              "insert",
+              "point_click",
+              "point_double",
+              "point_hover",
+              "point_drag",
+              "accept_dialog",
+              "dismiss_dialog",
+              "cleanup",
+              "scroll",
+              "click",
+              "double",
+              "hover",
+              "drag",
+              "key",
+              "fill",
+              "clear",
+              "check",
+              "select",
+              "verify",
+              "document",
+              "resource",
+              "full",
+              "crop",
+              "navigate",
+              "reload",
+              "back",
+              "forward",
+              "close_tab",
+              "move_tab",
+              "new_tab",
+              "create_group",
+              "rename_group",
+              "close_group",
+              "acquire",
+              "release"
+            ]
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "delta": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "timeout_ms": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "x2": {
+            "type": "integer"
+          },
+          "y2": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    "browser_diagnostics": {
+      "description": "Live Neona version, server tool names, leases and recent actions without page data",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    "browser_ops": {
+      "description": "state: permitted groups/tabs + slots. snapshot(tab_id,offset,text_offset,revision): fresh semantic refs. timeline(step/group/tab_id/outcome) and preview(step) never execute writes. request(tab_id,lease,reason) or request(slot_id,reason) [slot pause only, shared access after resume] yields private claim, share only with designated recipient. accept(ticket,claim) rotates group lease. resume/cancel(ticket,lease). status(ticket). Human approval remains separate.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "slot_id": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "tab_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "state",
+              "snapshot",
+              "timeline",
+              "preview",
+              "request",
+              "accept",
+              "resume",
+              "cancel",
+              "status"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "human_check",
+              "agent_review",
+              "login_required",
+              "captcha",
+              "verify_effect"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "text_offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        }
+      }
+    }
+  }
+}
