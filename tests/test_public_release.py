@@ -16,7 +16,7 @@ class PublicRelease(unittest.TestCase):
             with self.subTest(cmd=cmd),self.assertRaises(ValueError):self.command("browser_slot_click",element_id=cmd)
     def test_tools_and_public_port(self):
         self.assertEqual(len(server.TOOLS),23)
-        self.assertEqual(server.VERSION,"2.0.0")
+        self.assertEqual(server.VERSION,"2.0.1")
         self.assertEqual(server.MONITOR_PORT,18788)
         self.assertIn("browser_ops",server.TOOLS)
         self.assertIn("activate_tab",server.ACT4)

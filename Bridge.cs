@@ -3409,6 +3409,7 @@ Dictionary<string,object> pick=null;
         var messengerGuard672=MessengerBridgeGuard672(id,op,cmd);
         if(messengerGuard672!=null)return messengerGuard672;
         if(op=="tabs"&&AgentString(cmd,"group")=="mira")return new Dictionary<string,object>{{"id",id},{"ok",true},{"group",DotTitle620},{"tabs",new[]{new{tab_id="mira:dot",title=DotTitle620,state=DotState36(),use="browser_read → browser_tab_paste_text → browser_tab_click with send_element_id only on request"}}}};
+        if(op=="activity_aux")return await ActivityAux694(id,cmd);
         if(op=="work4")return await Work4(id,cmd);
         if(!new[]{"groups","tabs","open_tab","read_tab","account_tab","slots","slot_read","slot_find","slot_click","slot_type","slot_screenshot","slot_file_upload","paste_begin","paste_chunk","paste_commit","paste_abort","tab_find","tab_click","tab_type","tab_file_upload","tab_screenshot","tab_paste_text"}.Contains(op))return BridgeError(id,"unsupported_operation");
         if(cmd.Keys.Any(k=>!new[]{"id","op","group","url","tab_id","service","profile","query","element_id","text","paths","inspect_only","transfer","utf8_bytes","sha256","seq"}.Contains(k)))return BridgeError(id,"invalid_fields");

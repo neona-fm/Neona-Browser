@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "tools": {
     "browser_groups": {
       "title": "Neona Browser — группы",
@@ -892,7 +892,7 @@
       }
     },
     "browser_ops": {
-      "description": "state: permitted groups/tabs + slots. snapshot(tab_id,offset,text_offset,revision): fresh semantic refs. timeline(step/group/tab_id/outcome) and preview(step) never execute writes. request(tab_id,lease,reason) or request(slot_id,reason) [slot pause only, shared access after resume] yields private claim, share only with designated recipient. accept(ticket,claim) rotates group lease. resume/cancel(ticket,lease). status(ticket). Human approval remains separate.",
+      "description": "state: permitted groups/tabs + slots. snapshot(tab_id,offset,text_offset,revision): fresh semantic refs. timeline(step/group/tab_id/outcome) and preview(step) never execute writes. request(tab_id,lease,reason) or request(slot_id,reason) [slot pause only, shared access after resume] yields private claim, share only with designated recipient. accept(ticket,claim) rotates group lease. resume/cancel(ticket,lease). status(ticket). activity_open(group) opens one read-only, non-activating auxiliary MCP Activity window; returns private ticket/claim and exact next_arguments. activity_status/close(group,ticket,claim) only for that agent-created window; never closes owner-adopted windows. Keep the claim private and close your own view when done. Human approval remains separate.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -938,7 +938,10 @@
               "accept",
               "resume",
               "cancel",
-              "status"
+              "status",
+              "activity_open",
+              "activity_status",
+              "activity_close"
             ]
           },
           "reason": {

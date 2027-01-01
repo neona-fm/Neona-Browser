@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as temp:
  o=runpy.run_path('LocalTools.py')['desktop694'].__globals__
  assert m['ROOT4']==o['ROOT']==Path(temp)/'NeonaBrowserControl'
  assert m['PORT']==18787 and m['MONITOR_PORT']==18788
- assert m['VERSION']=='2.0.0' and set(m['TOOLS'])==set(o['TOOLS']) and len(m['TOOLS'])==23
+ assert m['VERSION']=='2.0.1' and set(m['TOOLS'])==set(o['TOOLS']) and len(m['TOOLS'])==23
  assert o['END']=='http://127.0.0.1:18787/mcp'
  p=o['CLIENTS']['Code'];p.parent.mkdir(parents=True);p.write_bytes(b'{"servers":{}}')
  for mode,reply in [('preview',''),('apply',''),('apply','APPLY'),('rollback','ROLLBACK')]:

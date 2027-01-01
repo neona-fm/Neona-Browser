@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as tmp:
   return v['result']
  try:
   info=rpc('initialize',dict(protocolVersion='2025-06-18',capabilities={},clientInfo={'name':'fixture','version':'2'}))
-  assert info['serverInfo']['version']=='2.0.0'
+  assert info['serverInfo']['version']=='2.0.1'
   t=rpc('tools/list',{})['tools']
   expected=json.loads(Path('tools.json').read_bytes())
-  assert len(t)==23 and expected==dict(version='2.0.0',tools={x['name']:{k:v for k,v in x.items() if k!='name'} for x in t})
+  assert len(t)==23 and expected==dict(version='2.0.1',tools={x['name']:{k:v for k,v in x.items() if k!='name'} for x in t})
   assert 'browser_ops' in expected['tools'] and 'activate_tab' in expected['tools']['browser_action']['inputSchema']['properties']['action']['enum']
   print('PASS initialize + exact tools/list 23')
  finally:server.shutdown();server.server_close()

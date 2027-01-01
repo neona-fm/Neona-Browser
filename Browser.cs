@@ -18,9 +18,9 @@ using System.Web.Script.Serialization;
 using Microsoft.Win32;
 using System.Text;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.0.1")]
 [assembly: System.Reflection.AssemblyProduct("Neona Browser")]
 public sealed partial class NeonaCommunicationHost
 {
@@ -984,13 +984,50 @@ public sealed partial class NeonaCommunicationHost
     // Owner-only local monitor; independent, non-modal and never an agent workspace.
     const string MonitorUrl685="http://127.0.0.1:18788/activity";
     Window monitorWindow685;
+    string monitorAuxGroup694=null,monitorAuxId694=null;
+    void AdoptMonitor694(){monitorAuxGroup694=null;monitorAuxId694=null;}
+    async Task<Dictionary<string,object>> ActivityAux694(string id,Dictionary<string,object> cmd)
+    {
+        if(cmd.Count!=5||cmd.Keys.Any(k=>!new[]{"id","op","action","group","view"}.Contains(k)))return BridgeError(id,"invalid_fields");
+        string a=AgentString(cmd,"action"),g=AgentString(cmd,"group"),v=AgentString(cmd,"view");
+        if(!ValidAgentId(g)||!ValidAgentId(v)||!new[]{"open","status","close"}.Contains(a))return BridgeError(id,"invalid_fields");
+        if(readonlyConnector||agentParallelTest||stopping||!agentWorkspaces.ContainsKey(g)||agentWorkspaces[g].Closed)return BridgeError(id,"activity_scope");
+        if(a=="open"){
+            if(monitorWindow685!=null)return BridgeError(id,monitorAuxId694==null?"activity_owned_by_user":"activity_busy");
+            await ShowMonitor685Core(g,v);
+            if(monitorWindow685==null||monitorAuxGroup694!=g||monitorAuxId694!=v)return BridgeError(id,"activity_unavailable");
+            return new Dictionary<string,object>{{"id",id},{"ok",true},{"state","open"},{"view",v}};
+        }
+        if(monitorWindow685==null)return BridgeError(id,"activity_not_owned");
+        if(monitorAuxId694==null)return BridgeError(id,"activity_owned_by_user");
+        if(monitorAuxGroup694!=g||monitorAuxId694!=v)return BridgeError(id,"activity_not_owned");
+        if(a=="status")return new Dictionary<string,object>{{"id",id},{"ok",true},{"state","open"},{"view",v}};
+        var box=monitorWindow685;
+        var hwnd=new System.Windows.Interop.WindowInteropHelper(box).Handle;var fg=GetForegroundWindow();
+        if(box.IsActive||fg==hwnd||GetAncestor(fg,2)==hwnd){AdoptMonitor694();return BridgeError(id,"activity_owned_by_user");}
+        box.Close();
+        return monitorWindow685==null?new Dictionary<string,object>{{"id",id},{"ok",true},{"state","closed"},{"verified",true}}:BridgeError(id,"activity_unavailable");
+    }
+
+    Window helpWindow694;
+    bool OwnerDialogUiAllowed694(Window surface)
+    {
+        if(readonlyConnector||agentParallelTest||stopping||surface==null||!surface.IsActive||!surface.IsVisible||!surface.IsEnabled)return false;
+        if(!(surface==monitorWindow685||surface==helpWindow694))return false;
+        var hwnd=new System.Windows.Interop.WindowInteropHelper(surface).Handle;
+        var foreground=GetForegroundWindow();
+        return hwnd!=IntPtr.Zero&&foreground!=IntPtr.Zero&&(foreground==hwnd||GetAncestor(foreground,2)==hwnd);
+    }
+
     static bool MonitorUrl685Allowed(string url){return String.Equals(url,MonitorUrl685,StringComparison.Ordinal);}
-    async Task ShowMonitor685(){
-        if(stopping||sharedEnvironment==null||!OwnerUiAllowed())return;
-        if(monitorWindow685!=null){if(monitorWindow685.WindowState==WindowState.Minimized)monitorWindow685.WindowState=WindowState.Normal;monitorWindow685.Activate();return;}
-        if(!TunnelPanel.Local(18788)){MessageBox.Show(window,"Локальная панель не запущена. Проверьте подключение и доступность порта 18788.");return;}
+    async Task ShowMonitor685(){await ShowMonitor685Core(null,null);}
+    async Task ShowMonitor685Core(string agentGroup,string viewId){
+        bool agentView=agentGroup!=null;
+        if(stopping||sharedEnvironment==null||(agentView?(readonlyConnector||agentParallelTest):!OwnerUiAllowed()))return;
+        if(monitorWindow685!=null){if(agentView)return;AdoptMonitor694();if(monitorWindow685.WindowState==WindowState.Minimized)monitorWindow685.WindowState=WindowState.Normal;monitorWindow685.Activate();return;}
+        if(!TunnelPanel.Local(18788)){if(agentView)return;MessageBox.Show(window,"Локальная панель не запущена. Проверьте подключение и доступность порта 18788.");return;}
         var web=new WebView2();
-        var box=new Window{Owner=window,Title="Neona · Активность MCP",Width=1080,Height=690,MinWidth=650,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
+        var box=new Window{Owner=window,Title="Neona · Активность MCP",Width=1080,Height=690,MinWidth=650,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,ShowActivated=!agentView};
         var layout693=new System.Windows.Controls.DockPanel();
         var actions693=new System.Windows.Controls.WrapPanel();
         System.Windows.Controls.DockPanel.SetDock(actions693,System.Windows.Controls.Dock.Top);
@@ -998,26 +1035,20 @@ public sealed partial class NeonaCommunicationHost
         foreach(string mode693 in new[]{"help","export","connect","jobs"}){
             var button693=new NeonaButton617{Content=mode693=="help"?"Помощь":mode693=="export"?"Скачать технический журнал · все до 300":mode693=="connect"?"MCP-подключение":"Сценарии",Margin=new Thickness(4),Padding=new Thickness(8,5,8,5)};
             button693.Click+=(s693,e693)=>{
-                if(!box.IsActive||!OwnerUiAllowed()||stopping)return;
-                if(mode693=="help"){Help694();return;}
-                if(mode693=="export"){RunOwner694("export","");return;}
-                try{
-                    string dir693=AppDomain.CurrentDomain.BaseDirectory;
-                    string owner693=Path.Combine(dir693,"LocalTools.py");
-                    using(var locked693=File.Open(owner693,FileMode.Open,FileAccess.Read,FileShare.Read))
-                    using(var hash693=System.Security.Cryptography.SHA256.Create()){
-                        if(BitConverter.ToString(hash693.ComputeHash(locked693)).Replace("-","").ToLowerInvariant()!="b8f2b4b3419a01e7ff30559aadf4fd18ce77c7f651d8956c28b83c6eb95f5f1d")throw new IOException();
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Bundle(@"runtime\python.exe"),"-I \""+owner693+"\" "+mode693){WorkingDirectory=dir693,UseShellExecute=true});
-                    }
-                }catch{System.Windows.MessageBox.Show(box,"Проверьте LocalTools.py и комплектный runtime.","Neona");}
+                if(!OwnerDialogUiAllowed694(box))return;
+                AdoptMonitor694();
+                if(mode693=="help"){Help694(box);return;}
+                if(mode693=="export"){RunOwner694("export","",box);return;}
+                RunOwner694(mode693,"",box);
             };
             actions693.Children.Add(button693);
         }
-        monitorWindow685=box;monitor694=web;lastRoutes694="";
+        monitorWindow685=box;monitor694=web;lastRoutes694="";monitorAuxGroup694=agentGroup;monitorAuxId694=viewId;
+        bool shown694=false;box.Activated+=(o,e)=>{if(shown694&&agentView&&ReferenceEquals(monitorWindow685,box))AdoptMonitor694();};
         bool closed=false;
-        box.Closed+=(o,e)=>{closed=true;monitor694=null;if(ReferenceEquals(monitorWindow685,box))monitorWindow685=null;try{web.Dispose();}catch{}};
+        box.Closed+=(o,e)=>{closed=true;monitor694=null;if(ReferenceEquals(monitorWindow685,box)){monitorWindow685=null;AdoptMonitor694();}try{web.Dispose();}catch{}};
         try{
-            box.Show();
+            box.Show();shown694=true;
             var options=sharedEnvironment.CreateCoreWebView2ControllerOptions();options.ProfileName="neona-public-monitor";options.IsInPrivateModeEnabled=true;
             await web.EnsureCoreWebView2Async(sharedEnvironment,options);
             if(closed||stopping)return;
@@ -3873,14 +3904,14 @@ return 'idle'
         tag.Unloaded+=(o,e)=>pulse693.Tick-=tick;
         return tag;
     }
-    void RunOwner694(string mode,string input){
-        if(!OwnerUiAllowed())return;
+    void RunOwner694(string mode,string input,Window surface=null){
+        if(surface==null?!OwnerUiAllowed():!OwnerDialogUiAllowed694(surface))return;
         try{
             if(mode=="respond"&&!TunnelPanel.Local(18787))throw new IOException();
             string dir=AppDomain.CurrentDomain.BaseDirectory,script=Path.Combine(dir,"LocalTools.py");
             using(var file=File.Open(script,FileMode.Open,FileAccess.Read,FileShare.Read))
             using(var hash=System.Security.Cryptography.SHA256.Create()){
-                if(BitConverter.ToString(hash.ComputeHash(file)).Replace("-","").ToLowerInvariant()!="b8f2b4b3419a01e7ff30559aadf4fd18ce77c7f651d8956c28b83c6eb95f5f1d")throw new IOException();
+                if(BitConverter.ToString(hash.ComputeHash(file)).Replace("-","").ToLowerInvariant()!="14c6055891d4effbdd6671468889931e58aa270ada53a85d308394954e980ded")throw new IOException();
                 var start=new System.Diagnostics.ProcessStartInfo(Bundle(@"runtime\python.exe"),"-I \""+script+"\" "+mode){WorkingDirectory=dir,UseShellExecute=false,RedirectStandardInput=true,CreateNoWindow=true};
                 using(var child=System.Diagnostics.Process.Start(start)){child.StandardInput.WriteLine(input);child.StandardInput.Close();}
             }
@@ -3893,9 +3924,10 @@ return 'idle'
             return !File.Exists(path)||new[]{"0","1","3"}.Contains(File.ReadAllText(path).Trim());
         }catch{return false;}
     }
-    void Help694(){
-        if(!OwnerUiAllowed())return;
-        var dlg=new Window{Owner=window,Title="Neona · Помощь",Width=520,Height=420,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+    void Help694(Window surface=null){
+        if(surface==null?!OwnerUiAllowed():!OwnerDialogUiAllowed694(surface))return;
+        if(helpWindow694!=null){helpWindow694.Activate();return;}
+        var dlg=new Window{Owner=surface??window,Title="Neona · Помощь",Width=520,Height=420,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         var stack=new StackPanel{Margin=new Thickness(18)};
         dlg.Content=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var why=new Dictionary<string,string>{{"captcha","Пройдите проверку на сайте вручную"},{"login_required","Войдите в профиль вручную"},{"human_check","Проверьте страницу вручную"},{"verify_effect","Проверьте результат последнего действия"},{"agent_review","Нужна проверка другим помощником"}};
@@ -3921,15 +3953,16 @@ return 'idle'
                 state.Text=current==null?"Запрос завершён, истёк или связь потеряна":current.state=="accepted"?"Принято · продолжите в окне получателя":"Ожидает принятия · осталось до "+current.ttl+" с";
             });
             jump.Click+=(o,e)=>{
-                if(!dlg.IsActive||!OwnerUiAllowed()||!valid())return;
-                if(slot)Select(x.route);else ShowPublicAgentTab(t,true);
+                if(!OwnerDialogUiAllowed694(dlg)||!valid())return;
                 dlg.Close();if(monitorWindow685!=null)monitorWindow685.Close();window.Activate();
+                if(!OwnerUiAllowed())return;
+                if(slot)Select(x.route);else ShowPublicAgentTab(t,true);
             };
-            accept.Click+=(o,e)=>{if(dlg.IsActive&&OwnerUiAllowed()&&valid())RunOwner694("respond",x.ticket+" "+x.route);};
+            accept.Click+=(o,e)=>{if(OwnerDialogUiAllowed694(dlg)&&valid())RunOwner694("respond",x.ticket+" "+x.route,dlg);};
         }
         if(labels.Count==0)stack.Children.Add(new TextBlock{Text="Сейчас нет доступных запросов помощи."});
         EventHandler refresh=(o,e)=>{foreach(var f in labels)f();};
-        pulse693.Tick+=refresh;dlg.Closed+=(o,e)=>pulse693.Tick-=refresh;refresh(null,null);dlg.Show();
+        helpWindow694=dlg;pulse693.Tick+=refresh;dlg.Closed+=(o,e)=>{pulse693.Tick-=refresh;if(ReferenceEquals(helpWindow694,dlg))helpWindow694=null;};refresh(null,null);dlg.Show();
     }
     private Button CreateOwnerTabButton(PublicAgentTab tab,bool side)
     {
